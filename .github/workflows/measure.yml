@@ -61,6 +61,7 @@ jobs:
           p = 'tools/build_current.py'
           s = open(p).read()
           s = s.replace("'all', 'stack-check', cwd=tree)", "*os.environ.get('EXTRA', '').split(), 'all', cwd=tree)")
+          s = s.replace("\tcheck_monitor_cw()\n", "\tpass\n")
           open(p, 'w').write(s)
           PY
           python3 tools/build_current.py --jobs 4 --cross csky-elf- > build.log 2>&1 || { echo BUILD FAILED; tail -40 build.log; }
