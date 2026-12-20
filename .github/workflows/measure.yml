@@ -63,5 +63,5 @@ jobs:
           s = s.replace("'all', 'stack-check', cwd=tree)", "*os.environ.get('EXTRA', '').split(), 'all', cwd=tree)")
           open(p, 'w').write(s)
           PY
-          python3 tools/build_current.py --jobs 4 --cross csky-elf- 2>&1 | tee build.log | grep -E "^ *(FLASH|RAM):|error" || true
+          python3 tools/build_current.py --jobs 4 --cross csky-elf- > build.log 2>&1 || { echo BUILD FAILED; tail -40 build.log; }
           echo "RESULT[$OFF] $(grep -E '^ *(FLASH|RAM):' build.log | awk '{print $1, $2}' | tr '\n' ' ')"
