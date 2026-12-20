@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Capsule+ (W5ADH)
+# Measures what each Capsule feature costs in flash and RAM: builds Capsule (w5adh/W5ADH-2, read only) whole, then
+# once with each feature left out. A one-off measurement on its own branch, not part of the Capsule+ build.
+name: Measure Capsule features
+on:
+  push:
+    branches: [measure-capsule-features]
+jobs:
+  size:
+    runs-on: ubuntu-24.04
+    container:
+      image: ghcr.io/radiofoundry/rfoundry-csky-gcc14:20261011b
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        off:
+          - "BASELINE"
+          - "YSF HOTSPOT_M17 M17 M17_HIFI_DEC"
+          - "DSTAR DSTAR_TX_EQ"
+          - "M17 M17_HIFI_DEC HOTSPOT_M17"
+          - "M17_HIFI_DEC"
+          - "AIR_AES"
+          - "P25_DES"
+          - "NXDN_SCRAMBLER"
+          - "MDC1200"
+          - "SIG_TONES"
+          - "TONE_SCAN"
+          - "CW"
+          - "BAND_SCOPE"
+          - "RSSI_GRAPH"
+          - "MONITOR_SCAN"
+          - "TALKAROUND"
+          - "GPS_UTM"
+          - "DMR_REPLAY"
+          - "DMR_CRC_DIAG"
+          - "VOX"
+          - "DIGITAL_RX_TRIM"
+          - "RX_EXT_ON"
+          - "SPLASH_IMAGE"
+          - "STARTUP_PIN"
+          - "UI_KAWAII"
+          - "AUTO_DIGITAL"
+          - "ALL27"
+    steps:
+      - name: Build Capsule
+        env:
+          OFF: ${{ matrix.off }}
+        run: |
+          set -eu
+          git config --global --add safe.directory '*'
+          git clone -q https://github.com/w5adh/W5ADH-2.git cap
+          cd cap
+          if [ "$OFF" = ALL27 ]; then OFF="YSF DSTAR DSTAR_TX_EQ M17 M17_HIFI_DEC HOTSPOT_M17 AIR_AES P25_DES NXDN_SCRAMBLER MDC1200 SIG_TONES TONE_SCAN CW BAND_SCOPE RSSI_GRAPH MONITOR_SCAN TALKAROUND GPS_UTM DMR_REPLAY DMR_CRC_DIAG VOX DIGITAL_RX_TRIM RX_EXT_ON SPLASH_IMAGE STARTUP_PIN UI_KAWAII AUTO_DIGITAL"; fi
+          EXTRA=""
+          [ "$OFF" = BASELINE ] || for f in $OFF; do EXTRA="$EXTRA CONFIG_$f=n"; done
+          export EXTRA
+          python3 - <<'PY'
+          import re
+          p = 'tools/build_current.py'
+          s = open(p).read()
+          s = s.replace("'all', 'stack-check', cwd=tree)", "*os.environ.get('EXTRA', '').split(), 'all', cwd=tree)")
+          open(p, 'w').write(s)
+          PY
+          python3 tools/build_current.py --jobs 4 --cross csky-elf- 2>&1 | tee build.log | grep -E "^ *(FLASH|RAM):|error" || true
+          echo "RESULT[$OFF] $(grep -E '^ *(FLASH|RAM):' build.log | awk '{print $1, $2}' | tr '\n' ' ')"
