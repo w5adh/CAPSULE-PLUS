@@ -486,10 +486,10 @@ static __attribute__((noinline)) bool hsm_splash(const char *board_name, const c
 	const char *ver = CAPSULE_PLUS_VERSION;
 	if (strcmp(ver, "dev") == 0)
 		str_copy(pill, sizeof pill, "TEST BUILD");
-	else {
+	else {	// just the version: "BUILD V1.3.4" is wider than the room beside the mark, and was cut to "V1.."
 		sbuf_t b;
 		sb_init(&b, pill, sizeof pill);
-		sb_str(&b, "BUILD V");
+		sb_str(&b, "V");
 		sb_str(&b, ver);
 	}
 	int pw = hud_sw(&hud_faces[0], pill) + 6;
