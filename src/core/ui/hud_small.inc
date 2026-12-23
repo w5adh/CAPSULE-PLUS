@@ -353,7 +353,8 @@ static __attribute__((noinline)) void hsm_cmd(const radio_view_t *v, const ui_st
 		bool live = k != 2 || CONFIG_SATELLITE_TLE;
 		hu_panel(x, yy, k & 1 ? bw - half - 1 : kw, kh - 1, 3, HU_TL | HU_BR, hc.panel, live ? hc.prim : hc.line, 1);
 		char d[2] = { (char)('1' + k), 0 };
-		hu_fill(x + 2, yy + 2, 10, kh - 5, 2, HU_TR | HU_BL, live ? hc.prim : hc.line);
+		color_t key = BUB_ON() ? hc.amber : hc.prim;	// as the large Command Center: its ink reads on this
+		hu_fill(x + 2, yy + 2, 10, kh - 5, 2, HU_TR | HU_BL, live ? key : hc.line);
 		hud_text(9, x + 7, yy + kh / 2, d, hc.ink, HC, 10);
 		hud_text(9, x + 16, yy + kh / 2, live ? keys[k] : "--", live ? hc.white : hc.line, HL, kw - 18);
 	}

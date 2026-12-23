@@ -75,6 +75,8 @@ static void bub_panel(int x, int y, int w, int h, color_t face, color_t line, in
 static void bub_tag(int x, int y, int w, int h, const char *word, color_t fill, color_t line, color_t ink)
 {
 	int r = h / 2 < 6 ? h / 2 : 6;
+	if (fill && ink == fill)
+		ink = CU_BOX;	// Navy, Red White Blue, Drive Night: white ink on a white pill left it blank
 	if (fill)
 		cu_bubble_fill(x, y, w, h, r, fill);
 	else
@@ -99,10 +101,10 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 	const char *word = tx ? "TX" : rx ? "RX" : st == RS_TX_DENIED ? "NO TX" : s->scanning ? "SCAN" : "IDLE";
 	int px = HUD_PAD + 3;
 	if (tx || rx)
-		cu_bubble_fill(px, y + 2, 28, h - 4, (h - 4) / 2, tx ? CU_TXC : CU_RXC);
+		cu_bubble_fill(px, y + 2, 34, h - 4, (h - 4) / 2, tx ? CU_TXC : CU_RXC);
 	else
-		cu_bubble_outline(px, y + 2, 28, h - 4, (h - 4) / 2, 1, CU_TAN, CU_BOX);
-	cu_text_px(11, px + 14, cy, word, tx || rx ? CU_INK : CU_TAN, CU_CENTER, 26);
+		cu_bubble_outline(px, y + 2, 34, h - 4, (h - 4) / 2, 1, CU_TAN, CU_BOX);
+	cu_text_px(11, px + 17, cy, word, tx || rx ? CU_INK : CU_TAN, CU_CENTER, 34);	// 26 cut "IDLE" to "ID.."
 	int rx0 = w - HUD_PAD - 4;
 	if (!s->no_battery) {
 		static char pc[8];
@@ -110,7 +112,7 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 		sb_init(&b, pc, sizeof pc);
 		sb_u32(&b, s->battery_pct, 1);
 		sb_chr(&b, '%');
-		rx0 -= cu_text_px(11, rx0, cy, pc, CU_TAN, CU_RIGHT, 26) + 3;
+		rx0 -= cu_text_px(11, rx0, cy, pc, CU_TAN, CU_RIGHT, 34) + 2;
 		uint8_t low = s->low_batt_pct ? s->low_batt_pct : 15;
 		color_t bc = s->battery_pct <= low ? CU_SEL : CU_TAN;
 		rx0 -= 15;
@@ -125,7 +127,7 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 	uint8_t bars = rssi_bars(v->rssi_dbm);
 	for (int i = 0; i < 4; i++)
 		gfx_fill(rx0 + i * 3, cy + 4 - (i + 1) * 2, 2, (i + 1) * 2, i < bars ? CU_TAN : CU_LINE);
-	cu_text_px(13, px + 33, cy, mode_word(v), CU_TAN, CU_LEFT, rx0 - 4 - (px + 33));
+	cu_text_px(13, px + 39, cy, mode_word(v), CU_TAN, CU_LEFT, rx0 - 4 - (px + 39));
 }
 
 // The small screens' key bar: one slim bubble with the two keys' words at its ends (a toast fills it)
