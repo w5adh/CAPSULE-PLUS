@@ -165,7 +165,14 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 		hud_upper(up, sizeof up, l1);
 		hud_text(9, ix, y0 + 42, up, hc.white, HL, iw);
 	} else if (live) {
-		hud_text(18, ix, y0 + 24, call, hc.rx, HL, iw);
+		int fk = -1;
+#if CONFIG_DMR
+		if (v->ch.mode == RADIO_MODE_DMR)
+			fk = fl_of(v->dmr.call.src);
+#endif
+		hud_text(18, ix, y0 + 24, call, hc.rx, HL, fk < 0 ? iw : iw - 26);
+		if (fk >= 0)
+			hud_flag(fk, ix + iw - 21, y0 + 18, 20, 13);
 		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
 		hud_text(9, ix, y0 + 39, id_only ? "NOT IN DATABASE" : name, id_only ? hc.dim : hc.white, HL, iw);
 		if (loc[0]) {

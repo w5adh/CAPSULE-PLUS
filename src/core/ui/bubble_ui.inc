@@ -1324,6 +1324,10 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 			cu_text(L->small, cx, my + 122, l2, CU_TAN, CU_CENTER, inner);
 		}
 		cu_meter(cx - CU_METER_W / 2, sq_y, cu_rssi_segments(v->rssi_dbm, true), CU_RXC, CU_DIM);
+#if CONFIG_DMR
+		if (v->ch.mode == RADIO_MODE_DMR && fl_of(v->dmr.call.src) >= 0)	// the caller's flag, left of the meter
+			hud_flag(fl_of(v->dmr.call.src), mx + 14, sq_y - 9, 30, 20);
+#endif
 	} else {
 		cu_text_px(40, cx, my + 48, up, rx ? CU_RXC : CU_TAN, CU_CENTER, inner);
 		cu_text(L->small, cx, my + 88, l1, CU_TAN, CU_CENTER, inner);

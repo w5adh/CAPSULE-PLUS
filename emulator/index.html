@@ -459,8 +459,10 @@ function single(t) {
     T('TRANSMITTING', 12, 84, 7, C.tx); T('W5ADH', 12, 96, 24, C.tx, 'left', 214);
     T('TG ' + c.tg + ' ' + c.tgn, 12, 128, 10, C.w, 'left', 214); T('TS ' + c.ts + '  CC ' + c.cc, 12, 146, 7, C.d);
   } else if (live) {
-    T('RECEIVING', 12, 84, 7, C.rx); T('ID ' + live.id, 228, 84, 7, C.d, 'right');
-    T(live.cs || live.id, 12, 94, 22, C.rx, 'left', 214);
+    const fk = flagOf(live.id);	// the caller's flag; their country (a US caller's state) above the call sign
+    T(stateOf(live.id) || (fk ? CNAME[fk] : 'RECEIVING'), 12, 84, 7, C.rx, 'left', 120); T('ID ' + live.id, 228, 84, 7, C.d, 'right');
+    T(live.cs || live.id, 12, 94, 22, C.rx, 'left', fk ? 164 : 214);
+    if (fk) flag(fk, 186, 95, 42, 28);
     T(live.cs ? live.name : 'NOT IN DATABASE', 12, 120, 10, live.cs ? C.w : C.d, 'left', 214);
     if (live.loc) { chev(12, 138, 7, 2, C.a); T2(live.loc, 24, 136, 9, C.w, 204, 12); }
     else T('LOCATION NOT KNOWN', 12, 140, 7, C.k, 'left', 214);
@@ -896,6 +898,7 @@ function bSingle(t) {
   }
   T((c.mode === 'DMR' ? 'TS' + c.ts + ' CC' + c.cc + ' ' : '') + c.f.replace(/0+$/, '0') + ' MHz', 120, 136, 7, C.w, 'center', 214);
   bMeter(84, 168, live ? lvl(live.rssi) * 8 / 20 : tx ? 8 : 0, tx ? C.tx : live ? C.rx : C.w);
+  if (live && flagOf(live.id)) flag(flagOf(live.id), 16, 164, 30, 20);	// the caller's flag
   // the last calls heard, on the screen below
   const L = st.last, ago = Math.max(0, Math.floor((now - L.end) / 60000));
   T(L.cs, 6, 200, 7, BP.heard, 'left', 70); T('TG 3100', 100, 200, 7, BP.heard, 'left', 60); T(ago + 'M AGO', 234, 200, 7, BP.heard, 'right', 60);
@@ -1009,7 +1012,9 @@ function sSingle(t) {
   T(c.n, 35, 23, 6, C.w, 'left', 90);
   T(tx ? 'TX' : live ? 'RX' : 'STBY', 155, 23, 6, tx ? C.tx : live ? C.rx : C.d, 'right', 30);
   if (live) {
-    T(live.cs || live.id, 5, 34, 15, C.rx, 'left', 150);
+    const fk = flagOf(live.id);
+    T(live.cs || live.id, 5, 34, 15, C.rx, 'left', fk ? 126 : 150);
+    if (fk) flag(fk, 135, 35, 20, 13);
     T(live.cs ? live.name : 'NOT IN DATABASE', 5, 53, 7, C.w, 'left', 150);
     if (live.loc) { chev(5, 64, 5, 2, C.a); T(live.loc, 16, 62, 7, C.w, 'left', 138); }
   } else if (tx) {
@@ -1171,7 +1176,8 @@ function sbSingle(t) {
   T('CH ' + (st.ch[st.side === 'A' ? 0 : 1] + 1), 6, 20, 5, C.w, 'left', 30);
   T(c.zone, 80, 20, 5, C.w, 'center', 70); T('1W', 154, 20, 5, C.a, 'right', 20);
   if (live) {
-    T(live.cs || live.id, 80, 29, 15, C.rx, 'center', 150);
+    T(live.cs || live.id, 80, 29, 15, C.rx, 'center', 104);
+    if (flagOf(live.id)) flag(flagOf(live.id), 135, 31, 20, 13);
     T(live.cs ? live.name : 'NOT IN DATABASE', 80, 52, 6, C.w, 'center', 150);
     T(live.loc || 'ID ' + live.id, 80, 62, 6, C.w, 'center', 150);
   } else {

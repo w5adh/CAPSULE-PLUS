@@ -67,9 +67,9 @@ static void fl_reserve(void);
 
 static void hud_reserve(void)
 {
+	fl_reserve();	// a flag's own colours first, in either look: the shades lose their entries to them
 	if (!hud_drawn())
 		return;
-	fl_reserve();	// a flag's own colours first: the shades lose their entries to them
 	const color_t keep[] = { hc.panel, hc.prim, hc.white, hc.amber, hc.dim, hc.line, hc.rx, hc.tx, hc.deep, hc.band,
 				 hc.bright, hc.black, hc.wall };
 	for (unsigned i = 0; i < sizeof keep / sizeof keep[0]; i++)
@@ -753,6 +753,8 @@ static void hud_keys(const ui_state_t *s, const char *left, const char *right)
 }
 
 
+#include "hud_flags.inc"
+
 // ---- Home -----------------------------------------------------------------------------------------------------------
 
 // A database or contact text "CALL NAME CITY STATE COUNTRY" split: the call sign (or the whole text, or the ID), the
@@ -1044,7 +1046,19 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 		hud_text(18, ix, ly + 50, hud_wb, hc.white, HL, iw);
 		hud_text(14, ix, ly + 70, analog ? "" : l2, hc.dim, HL, iw);
 	} else if (live) {
-		hud_text(11, ix, ly, "RECEIVING", hc.rx, HL, iw / 2);
+		// a DMR caller's flag beside the call sign, their country (a US caller's state) on the line above
+		int fk = -1;
+		const char *where = "RECEIVING";
+#if CONFIG_DMR
+		if (v->ch.mode == RADIO_MODE_DMR) {
+			fk = fl_of(v->dmr.call.src);
+			if (fl_state(v->dmr.call.src) != NULL)
+				where = fl_state(v->dmr.call.src);
+			else if (fk >= 0 && fk < (int)FL_FLAGS)
+				where = fl_name(fk);
+		}
+#endif
+		hud_text(11, ix, ly, where, hc.rx, HL, iw / 2);
 #if CONFIG_DMR
 		sb_init(&b, opt, sizeof opt);
 		sb_str(&b, "ID ");
@@ -1053,7 +1067,9 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 #endif
 		// a caller the database doesn't have: the name and place from their talker alias (as the Incoming RX window)
 		hud_alias_fill(v->dmr.call.src, call, sizeof call, name, sizeof name, loc, sizeof loc);
-		hud_text(30, ix, ly + 20, call, hc.rx, HL, iw);
+		hud_text(30, ix, ly + 20, call, hc.rx, HL, fk < 0 ? iw : iw - 50);
+		if (fk >= 0)
+			hud_flag(fk, ix + iw - 43, ly + 8, 42, 28);
 		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
 		hud_text(18, ix, ly + 44, id_only ? "NOT IN DATABASE" : name, id_only ? hc.dim : hc.white, HL, iw);
 		// the place, in white on hud_wb to two lines, after an amber marker
@@ -2546,13 +2562,11 @@ const ui_scr_def_t hud_buddies_screen = {
 	.name = "buddies", .flags = SF_FIELD, .key = hud_buddies_key, .draw = hud_buddies_draw, .enter = hud_buddies_enter,
 };
 
-#include "hud_flags.inc"
-
 // The panel shows 16 colours: the flag on screen takes its entries before the shades do
 static void fl_reserve(void)
 {
 	unsigned m = 0;
-	if (hp.shown)
+	if (hp.shown || (hp.live && ui_frame()->scr == SCR_HOME))	// the receive window, or single watch's caller
 		m = fl_colors(fl_of(hp.src));
 	else if (ui_frame()->scr == SCR_LOGBOOK)
 		m = 1u << FC_R | 1u << FC_B | 1u << FC_Y | 1u << FC_G;
