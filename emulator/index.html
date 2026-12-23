@@ -461,11 +461,11 @@ function single(t) {
   } else if (live) {
     const fk = flagOf(live.id);	// the caller's flag; their country (a US caller's state) above the call sign
     T(stateOf(live.id) || (fk ? CNAME[fk] : 'RECEIVING'), 12, 84, 7, C.rx, 'left', 120); T('ID ' + live.id, 228, 84, 7, C.d, 'right');
-    T(live.cs || live.id, 12, 94, 22, C.rx, 'left', fk ? 164 : 214);
-    if (fk) flag(fk, 186, 95, 42, 28);
+    T(live.cs || live.id, 12, 94, 22, C.rx, 'left', 214);
+    if (fk) flag(fk, 12, 135, 21, 14);
     T(live.cs ? live.name : 'NOT IN DATABASE', 12, 120, 10, live.cs ? C.w : C.d, 'left', 214);
-    if (live.loc) { chev(12, 138, 7, 2, C.a); T2(live.loc, 24, 136, 9, C.w, 204, 12); }
-    else T('LOCATION NOT KNOWN', 12, 140, 7, C.k, 'left', 214);
+    if (live.loc) { if (!fk) chev(12, 138, 7, 2, C.a); T2(live.loc, fk ? 38 : 24, 136, 9, C.w, fk ? 190 : 204, 12); }
+    else T(fk ? 'NO LOCATION' : 'LOCATION NOT KNOWN', fk ? 38 : 12, 140, 7, C.k, 'left', fk ? 190 : 214);
   } else {
     T('LISTENING', 12, 84, 7, C.p);
     if (c.mode === 'DMR') { T('TS ' + c.ts + '  CC ' + c.cc, 228, 84, 7, C.d, 'right'); T('TG ' + c.tg, 12, 96, 24, C.w, 'left', 214); T(c.tgn, 12, 128, 10, C.p, 'left', 214); }
@@ -619,8 +619,7 @@ function rxPopup(t) {
   // the station: call sign across the top; name and DMR ID on the left, the S-meter at the right
   box(X + 10, Y + 30, w - 20, 104, 6, [0, 0, 0, 0], mix(C.bg, C.rx, .08), mix(C.rx, C.bg, .4));
   brackets(X + 14, Y + 34, w - 28, 96, 6, C.rx, 1.2);
-  T(c.cs || c.id, X + 20, Y + 40, 26, C.rx, 'left', fk ? w - 92 : w - 40);
-  if (fk) flag(fk, X + w - 62, Y + 39, 42, 28);
+  T(c.cs || c.id, X + 20, Y + 40, 26, C.rx, 'left', w - 40);
   const lw = w - 108;
   if (c.cs) T(c.name, X + 20, Y + 76, 12, C.w, 'left', lw); else T('NOT IN DATABASE', X + 20, Y + 78, 7, C.d, 'left', lw);
   T('ID ' + c.id, X + 20, Y + 98, 8, C.p, 'left', lw);
@@ -630,7 +629,8 @@ function rxPopup(t) {
   T(sunit(d), cx, cy - 9, 10, C.w, 'center', 36); T(d + ' DBM', cx, cy + 4, 5, C.d, 'center', 36);
   T('SIGNAL', cx, cy + 25, 5, C.d, 'center');
   // the location, across the whole window
-  chev(X + 14, Y + 146, 7, 2, C.a); T(fk ? CNAME[fk] : 'LOCATION', X + 28, Y + 145, 7, C.a, 'left', 120);
+  if (fk) flag(fk, X + 14, Y + 141, 21, 14); else chev(X + 14, Y + 146, 7, 2, C.a);
+  T(fk ? CNAME[fk] : 'LOCATION', X + (fk ? 40 : 28), Y + 145, 7, C.a, 'left', 120);
   if (state) T(state, X + w - 14, Y + 145, 7, C.w, 'right', 80);
   if (c.loc) T2(c.loc, X + 14, Y + 160, 14, C.w, w - 28, 19);
   else T('NOT KNOWN', X + 14, Y + 162, 9, C.k, 'left', w - 28);
@@ -1013,10 +1013,11 @@ function sSingle(t) {
   T(tx ? 'TX' : live ? 'RX' : 'STBY', 155, 23, 6, tx ? C.tx : live ? C.rx : C.d, 'right', 30);
   if (live) {
     const fk = flagOf(live.id);
-    T(live.cs || live.id, 5, 34, 15, C.rx, 'left', fk ? 126 : 150);
-    if (fk) flag(fk, 135, 35, 20, 13);
+    T(live.cs || live.id, 5, 34, 15, C.rx, 'left', 150);
+    if (fk) flag(fk, 5, 61, 14, 9);
     T(live.cs ? live.name : 'NOT IN DATABASE', 5, 53, 7, C.w, 'left', 150);
-    if (live.loc) { chev(5, 64, 5, 2, C.a); T(live.loc, 16, 62, 7, C.w, 'left', 138); }
+    if (live.loc) { if (!fk) chev(5, 64, 5, 2, C.a); T(live.loc, fk ? 23 : 16, 62, 7, C.w, 'left', fk ? 132 : 138); }
+    else if (fk) T(CNAME[fk], 23, 62, 7, C.a, 'left', 132);
   } else if (tx) {
     T('TALKING', 5, 36, 13, C.tx, 'left', 150); T('TG ' + c.tg + ' ' + (c.tgn || ''), 5, 55, 7, C.w, 'left', 150);
   } else {
@@ -1176,10 +1177,10 @@ function sbSingle(t) {
   T('CH ' + (st.ch[st.side === 'A' ? 0 : 1] + 1), 6, 20, 5, C.w, 'left', 30);
   T(c.zone, 80, 20, 5, C.w, 'center', 70); T('1W', 154, 20, 5, C.a, 'right', 20);
   if (live) {
-    T(live.cs || live.id, 80, 29, 15, C.rx, 'center', 104);
-    if (flagOf(live.id)) flag(flagOf(live.id), 135, 31, 20, 13);
+    T(live.cs || live.id, 80, 29, 15, C.rx, 'center', 150);
+    if (flagOf(live.id)) flag(flagOf(live.id), 6, 61, 12, 8);
     T(live.cs ? live.name : 'NOT IN DATABASE', 80, 52, 6, C.w, 'center', 150);
-    T(live.loc || 'ID ' + live.id, 80, 62, 6, C.w, 'center', 150);
+    T(live.loc || 'ID ' + live.id, 80, 62, 6, C.w, 'center', flagOf(live.id) ? 120 : 150);
   } else {
     T(c.n, 80, 30, 13, main, 'center', 150);
     T(c.mode === 'DMR' ? 'TG ' + c.tg + ' ' + c.tgn : 'PL ' + c.pl, 80, 51, 6, C.w, 'center', 150);
