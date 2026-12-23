@@ -107817,7 +107817,7 @@ index 6ae3198..d8b01d7 100644
  	// Behavior knobs
  	bool refuse_tx;		// tx_begin returns false
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 40f5f8b..48070e4 100644
+index 40f5f8b..922d5b0 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -1,6 +1,8 @@
@@ -110146,6 +110146,15 @@ index 40f5f8b..48070e4 100644
  
  int sim_theme_find(const char *name)
  {
+@@ -3673,7 +5096,7 @@ bool dmr_iddb_lookup(uint32_t id, char *out, size_t len);
+ bool dmr_iddb_lookup(uint32_t id, char *out, size_t len)
+ {
+ 	static const struct { uint32_t id; const char *text; } db[] = {
+-		{ 3148001, "W5ADH Jamie Fort Worth TX" },
++		{ 3140225, "W5ADH Anthony Blanchard OK" },
+ 		{ 3148002, "KF5XYZ Christopher North Richland Hills TX" },
+ 		{ 3106002, "N6ABC Maria San Luis Obispo CA" },
+ 	};
 diff --git a/tests/host/sim/ui_sim.h b/tests/host/sim/ui_sim.h
 index f365068..def9f33 100644
 --- a/tests/host/sim/ui_sim.h
