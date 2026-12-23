@@ -1067,18 +1067,22 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 #endif
 		// a caller the database doesn't have: the name and place from their talker alias (as the Incoming RX window)
 		hud_alias_fill(v->dmr.call.src, call, sizeof call, name, sizeof name, loc, sizeof loc);
-		hud_text(30, ix, ly + 20, call, hc.rx, HL, fk < 0 ? iw : iw - 50);
-		if (fk >= 0)
-			hud_flag(fk, ix + iw - 43, ly + 8, 42, 28);
+		hud_text(30, ix, ly + 20, call, hc.rx, HL, iw);
 		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
 		hud_text(18, ix, ly + 44, id_only ? "NOT IN DATABASE" : name, id_only ? hc.dim : hc.white, HL, iw);
-		// the place, in white on hud_wb to two lines, after an amber marker
-		if (loc[0]) {
+		// the place, in white on hud_wb to two lines, after the flag or else an amber marker
+		int px = 0;
+		if (fk >= 0) {
+			hud_flag(fk, ix, ly + 57, 21, 14);
+			px = 26;
+		} else if (loc[0]) {
 			hu_chev(ix, ly + 63, 6, hc.amber);
-			hud_text2(14, ix + 11, ly + 63, 15, loc, hc.white, iw - 11);
-		} else {
-			hud_text(11, ix, ly + 63, "LOCATION NOT KNOWN", hc.line, HL, iw);
+			px = 11;
 		}
+		if (loc[0])
+			hud_text2(14, ix + px, ly + 63, 15, loc, hc.white, iw - px);
+		else
+			hud_text(11, ix + px, ly + 63, fk >= 0 ? "NO LOCATION" : "LOCATION NOT KNOWN", hc.line, HL, iw - px);
 	} else {
 		hud_text(11, ix, ly, rxing ? "RECEIVING" : s->scanning ? "SCANNING" : "LISTENING", rxing ? hc.rx : hc.prim,
 			 HL, iw / 2);
@@ -3070,9 +3074,7 @@ static void hud_popup(const ui_state_t *s)
 	hu_ruler(ix, y0 + 29, iw);
 	// the call sign across the top; name and ID on the left, the S-meter at the right
 	int fk = fl_of(hp.src);
-	hud_text(30, ix, y0 + 51, hp.call, hc.rx, HL, fk < 0 ? iw : iw - 50);
-	if (fk >= 0)
-		hud_flag(fk, ix + iw - 43, y0 + 36, 42, 28);
+	hud_text(30, ix, y0 + 51, hp.call, hc.rx, HL, iw);
 	int mr = 30, mcx = ix + iw - mr - 2, mcy = y0 + 98;
 	int tw = iw - 2 * mr - 10;
 	bool id_only = hp.call[0] >= '0' && hp.call[0] <= '9' && !hp.name[0];
@@ -3090,10 +3092,16 @@ static void hud_popup(const ui_state_t *s)
 	// the location, the whole width
 	int ly = y0 + 140;
 	gfx_fill(ix, ly - 9, iw, 1, hc.line);
-	hu_chev(ix, ly + 6, 7, hc.amber);
+	int lx = 12;	// the flag, else the amber marker
+	if (fk >= 0) {
+		hud_flag(fk, ix, ly, 21, 14);
+		lx = 26;
+	} else {
+		hu_chev(ix, ly + 6, 7, hc.amber);
+	}
 	const char *st = fl_state(hp.src);
 	int sw = st != NULL ? hud_text(11, ix + iw, ly + 6, st, hc.white, HR, iw / 2) + 6 : 0;
-	hud_text(11, ix + 12, ly + 6, fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : "LOCATION", hc.amber, HL, iw - 12 - sw);
+	hud_text(11, ix + lx, ly + 6, fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : "LOCATION", hc.amber, HL, iw - lx - sw);
 	if (hp.loc[0])
 		hud_text2(18, ix, ly + 27, 21, hp.loc, hc.white, iw);
 	else

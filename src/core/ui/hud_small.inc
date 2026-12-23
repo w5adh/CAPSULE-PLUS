@@ -165,20 +165,24 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 		hud_upper(up, sizeof up, l1);
 		hud_text(9, ix, y0 + 42, up, hc.white, HL, iw);
 	} else if (live) {
-		int fk = -1;
+		hud_text(18, ix, y0 + 24, call, hc.rx, HL, iw);
+		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
+		hud_text(9, ix, y0 + 39, id_only ? "NOT IN DATABASE" : name, id_only ? hc.dim : hc.white, HL, iw);
+		int fk = -1, px = 7;
 #if CONFIG_DMR
 		if (v->ch.mode == RADIO_MODE_DMR)
 			fk = fl_of(v->dmr.call.src);
 #endif
-		hud_text(18, ix, y0 + 24, call, hc.rx, HL, fk < 0 ? iw : iw - 26);
-		if (fk >= 0)
-			hud_flag(fk, ix + iw - 21, y0 + 18, 20, 13);
-		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
-		hud_text(9, ix, y0 + 39, id_only ? "NOT IN DATABASE" : name, id_only ? hc.dim : hc.white, HL, iw);
-		if (loc[0]) {
+		if (fk >= 0) {	// the flag on the location row, else the amber marker
+			hud_flag(fk, ix, y0 + 46, 14, 9);
+			px = 17;
+		} else if (loc[0]) {
 			hu_chev(ix, y0 + 50, 4, hc.amber);
-			hud_text(9, ix + 7, y0 + 50, loc, hc.white, HL, iw - 7);
 		}
+		if (loc[0])
+			hud_text(9, ix + px, y0 + 50, loc, hc.white, HL, iw - px);
+		else if (fk >= 0 && fk < (int)FL_FLAGS)
+			hud_text(9, ix + px, y0 + 50, fl_name(fk), hc.amber, HL, iw - px);
 	} else {
 		hud_upper(big, sizeof big, l1);
 		sub[0] = 0;
