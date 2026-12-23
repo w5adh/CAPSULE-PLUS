@@ -63,10 +63,13 @@ static bool bub_home(const radio_view_t *v, const ui_state_t *s);
 
 // The 16-colour screen (the DM-32UV): after each clear the HUD's own colours take their entries before the text's
 // soft edges can, so a selection stays amber; the edges then take the nearest of these
+static void fl_reserve(void);
+
 static void hud_reserve(void)
 {
 	if (!hud_drawn())
 		return;
+	fl_reserve();	// a flag's own colours first: the shades lose their entries to them
 	const color_t keep[] = { hc.panel, hc.prim, hc.white, hc.amber, hc.dim, hc.line, hc.rx, hc.tx, hc.deep, hc.band,
 				 hc.bright, hc.black, hc.wall };
 	for (unsigned i = 0; i < sizeof keep / sizeof keep[0]; i++)
@@ -2543,6 +2546,21 @@ const ui_scr_def_t hud_buddies_screen = {
 	.name = "buddies", .flags = SF_FIELD, .key = hud_buddies_key, .draw = hud_buddies_draw, .enter = hud_buddies_enter,
 };
 
+#include "hud_flags.inc"
+
+// The panel shows 16 colours: the flag on screen takes its entries before the shades do
+static void fl_reserve(void)
+{
+	unsigned m = 0;
+	if (hp.shown)
+		m = fl_colors(fl_of(hp.src));
+	else if (ui_frame()->scr == SCR_LOGBOOK)
+		m = 1u << FC_R | 1u << FC_B | 1u << FC_Y | 1u << FC_G;
+	for (unsigned i = 0; i < FC_N; i++)
+		if (m >> i & 1u)
+			gfx_reserve(fl_c(i));
+}
+
 // Where the caller is, when the name the radio shows has no place in it: the ID database's entry for the ID, then
 // the talker alias ("QD9ABC Christopher W, Boston MA": the words after its comma)
 static void hud_pop_place(const radio_view_t *v, bool db)
@@ -2607,11 +2625,22 @@ bool hud_tick(const radio_view_t *v, uint32_t now_ms)
 	if (live)
 		src = v->dmr.call.src;
 #endif
+	fl_save_poll();
 	if (!live) {
 		hp.closed = 0;
 		hp.buddy = false;
 	} else {
 		if (src != hp.heard_src || now_ms - hp.heard_ms > 5000u) {
+			// the first from a country: the receive window says so, or a toast where it doesn't open
+			if (fl_heard(src) && !hud_pop_context(&ui_st)) {
+				static char msg[32];
+				sbuf_t m;
+				sb_init(&m, msg, sizeof msg);
+				sb_str(&m, "NEW: ");
+				int k = fl_of(src);
+				sb_str(&m, k < (int)FL_FLAGS ? fl_name(k) : fl_more[k - (int)FL_FLAGS].cc);
+				ui_toast(msg);
+			}
 			bool b = hud_buddy_find(src) >= 0;
 			if (b && !(hp.buddy && src == hp.heard_src))
 				ui_svc_beep(UI_BEEP_MESSAGE);	// a buddy on the air
@@ -3012,13 +3041,24 @@ static void hud_popup(const ui_state_t *s)
 		for (int k = 0; k < 6; k++)
 			gfx_fill(ix + 5 - k, cy - 5 + k, 2 * k + 1, 1, hc.amber), gfx_fill(ix + 5 - k, cy + 5 - k, 2 * k + 1, 1, hc.amber);
 		hud_text(11, ix + 16, cy, "BUDDY ON THE AIR", hc.amber, HL, iw - 16 - tags);
+	} else if (fl.new_src == hp.src) {
+		static char nc[24];
+		sbuf_t nb;
+		sb_init(&nb, nc, sizeof nc);
+		sb_str(&nb, "NEW COUNTRY! #");
+		sb_u32(&nb, fl_count(), 1);
+		hu_chev(ix, cy, 10, hc.amber);
+		hud_text(11, ix + 16, cy, nc, hc.amber, HL, iw - 16 - tags);
 	} else {
 		hu_chev(ix, cy, 10, hc.rx);
 		hud_text(11, ix + 16, cy, "INCOMING RX", hc.rx, HL, iw - 16 - tags);
 	}
 	hu_ruler(ix, y0 + 29, iw);
 	// the call sign across the top; name and ID on the left, the S-meter at the right
-	hud_text(30, ix, y0 + 51, hp.call, hc.rx, HL, iw);
+	int fk = fl_of(hp.src);
+	hud_text(30, ix, y0 + 51, hp.call, hc.rx, HL, fk < 0 ? iw : iw - 50);
+	if (fk >= 0)
+		hud_flag(fk, ix + iw - 43, y0 + 36, 42, 28);
 	int mr = 30, mcx = ix + iw - mr - 2, mcy = y0 + 98;
 	int tw = iw - 2 * mr - 10;
 	bool id_only = hp.call[0] >= '0' && hp.call[0] <= '9' && !hp.name[0];
@@ -3037,7 +3077,9 @@ static void hud_popup(const ui_state_t *s)
 	int ly = y0 + 140;
 	gfx_fill(ix, ly - 9, iw, 1, hc.line);
 	hu_chev(ix, ly + 6, 7, hc.amber);
-	hud_text(11, ix + 12, ly + 6, "LOCATION", hc.amber, HL, iw - 12);
+	const char *st = fl_state(hp.src);
+	int sw = st != NULL ? hud_text(11, ix + iw, ly + 6, st, hc.white, HR, iw / 2) + 6 : 0;
+	hud_text(11, ix + 12, ly + 6, fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : "LOCATION", hc.amber, HL, iw - 12 - sw);
 	if (hp.loc[0])
 		hud_text2(18, ix, ly + 27, 21, hp.loc, hc.white, iw);
 	else
@@ -3285,7 +3327,11 @@ static bool hud_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t
 		} else {
 			hud_text(18, lx, y + (rowh - 4) / 2, label, fg, HL, avail - nw);
 		}
-		if (focus)
+		const ui_logbook_t *le = ui_frame()->scr == SCR_LOGBOOK && i >= 2 ? ui_logbook_get((uint8_t)(i - 2)) : NULL;
+		int fk = le != NULL ? fl_of(le->src) : -1;
+		if (fk >= 0)
+			hud_flag(fk, right - 30, y + 24, 27, 18);
+		else if (focus)
 			hu_chev(right - 14, y + 31, 8, hc.ink);
 	}
 	hud_keys(s, "OK", "BACK");

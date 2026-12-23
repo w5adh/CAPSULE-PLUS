@@ -264,7 +264,16 @@ static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 		tags += 33;
 	}
 	hu_chev(ix, cy, 5, edge);
-	hud_text(9, ix + 9, cy, hp.buddy ? "BUDDY ON THE AIR" : "INCOMING RX", edge, HL, iw - 9 - tags);
+	if (!hp.buddy && fl.new_src == hp.src) {
+		static char nc[24];
+		sbuf_t nb;
+		sb_init(&nb, nc, sizeof nc);
+		sb_str(&nb, "NEW FLAG #");
+		sb_u32(&nb, fl_count(), 1);
+		hud_text(9, ix + 9, cy, nc, hc.amber, HL, iw - 9 - tags);
+	} else {
+		hud_text(9, ix + 9, cy, hp.buddy ? "BUDDY ON THE AIR" : "INCOMING RX", edge, HL, iw - 9 - tags);
+	}
 	hud_text(18, ix, y0 + 22, hp.call, hc.rx, HL, iw - 34);
 	int mr = 15, mcx = ix + iw - mr - 1, mcy = y0 + 33;
 	hu_signal(mcx, mcy, mr, 3, false, hp.live, hp.dbm, "", false);
@@ -278,7 +287,12 @@ static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 	hud_text(9, ix, y0 + 47, idt, hc.dim, HL, iw - 2 * mr - 6);
 	gfx_fill(ix, y0 + 54, iw, 1, hc.line);
 	hu_chev(ix, y0 + 60, 4, hc.amber);
-	hud_text(9, ix + 7, y0 + 60, "LOCATION", hc.amber, HL, iw - 7);
+	int fk = fl_of(hp.src);	// the flag says the country: a US caller's state beside it
+	const char *st = fl_state(hp.src);
+	hud_text(9, ix + 7, y0 + 60, st != NULL ? st : fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : "LOCATION",
+		 hc.amber, HL, iw - (fk >= 0 ? 27 : 7));
+	if (fk >= 0)
+		hud_flag(fk, ix + iw - 17, y0 + 56, 16, 11);
 	if (hp.loc[0])
 		hud_text2(11, ix, y0 + 71, 11, hp.loc, hc.white, iw);
 	else
