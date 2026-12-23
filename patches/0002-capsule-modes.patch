@@ -2397,6 +2397,21 @@ index 66c4565..18796a3 100644
  #if CONFIG_REF_TRIM
  	.ref_trim = ref_trim,
  #endif
+diff --git a/boards/md380/board.c b/boards/md380/board.c
+index c3c52a7..535a509 100644
+--- a/boards/md380/board.c
++++ b/boards/md380/board.c
+@@ -95,8 +95,8 @@ static const hal_cps_t cps = {
+ const board_t board = {
+ 	.name = BOARD_NAME,
+ 	// CAP_GPS: the G models; board_t.gps says whether this one has the module (hardware-md380.md 13). No
+-	// CAP_VOLUME_POT: the knob sets the volume in the analog path, the MCU only sees its position. CAP_ENCODER: the
+-	// channel knob is a 16-position switch, reported to the core as steps (input_md380.c)
++	// CAP_VOLUME_POT: the knob sets the volume in the analog path; hal volume() only reports its position. CAP_ENCODER:
++	// the channel knob is a 16-position switch, reported to the core as steps (input_md380.c)
+ 	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_GPS ? CAP_GPS : 0) | (CONFIG_DMR ? CAP_DMR : 0),
+ 	.bands = bands,
+ 	.band_count = sizeof(bands) / sizeof(bands[0]),
 diff --git a/boards/md380/board.mk b/boards/md380/board.mk
 index 9c4d385..8c0691f 100644
 --- a/boards/md380/board.mk
@@ -2454,6 +2469,71 @@ index 0000000..ac70a9f
 +#define RADIO_TASK_STACK	784
 +#define configTOTAL_HEAP_SIZE	(28 * 1024 + 512)
 +#endif
+diff --git a/boards/md380/pins.h b/boards/md380/pins.h
+index 1deb301..e8c6ad5 100644
+--- a/boards/md380/pins.h
++++ b/boards/md380/pins.h
+@@ -9,7 +9,7 @@
+ #include "platform.h"
+ 
+ // Analog (ADC1)
+-#define PIN_VOLUME		GPIOA, GPIO_PIN_0	// ADC IN0, volume knob position (?: one source has the TX LED here)
++#define PIN_VOLUME		GPIOA, GPIO_PIN_0	// ADC IN0, volume knob position
+ #define PIN_BATTERY		GPIOA, GPIO_PIN_1	// ADC IN1
+ #define PIN_QT_IN		GPIOA, GPIO_PIN_2	// ADC IN2, sub-audio tone input (stock decodes CTCSS / DCS from it)
+ #define PIN_MIC_LEVEL		GPIOA, GPIO_PIN_3	// ADC IN3, VOX
+diff --git a/boards/md380/power_md380.c b/boards/md380/power_md380.c
+index 969a464..ba8edc1 100644
+--- a/boards/md380/power_md380.c
++++ b/boards/md380/power_md380.c
+@@ -3,12 +3,14 @@
+ // MD-380 power latch, battery, LEDs and the ADC (docs/spec/hardware-md380.md section 10).
+ // ADC1 scans the volume knob position, battery, mic level, RSSI, the noise level and the temperature sensor
+ // continuously; DMA2 Stream4 keeps the last SCANS results in a circular buffer, so a reading is a short average with
+-// no interrupt and no locking. The volume knob sets the loudness in analog hardware, so hal volume() is -1.
++// no interrupt and no locking. The volume knob sets the loudness in analog hardware: hal volume() reports where it is,
++// and the board has no hal_radio_t.volume.
+ #include "md380.h"
+ #include "FreeRTOS.h"
+ #include "pins.h"
+ #include "hal_time.h"
+ #include "radio/power_switch.h"
++#include "radio/volume_pot.h"
+ #include "audio/miclevel/miclevel.h"
+ #include "config.h"
+ 
+@@ -38,6 +40,8 @@ static bool started;
+ static uint32_t start_ms;
+ static uint32_t filtered_mv, filter_ms;
+ static pwrsw_t pwrsw;
++static volume_pot_t vol_pot;
++static int8_t vol_pct = -1;	// no position read yet
+ 
+ static void adc_start(void)
+ {
+@@ -175,10 +179,20 @@ static uint8_t battery_pct(void)
+ 	return 100;
+ }
+ 
+-// The knob sets the loudness in analog hardware (the amplifier's input level), not through the MCU
++// The volume knob's position, for the on-screen volume bar. The knob changes the loudness by itself; the firmware only
++// watches it. The three readings are described in hardware-md380.md 6.1.
++// - Returns -1 for a moment after power-up, until the ADC readings are steady. A wrong first value would look like the
++//   user turning the knob.
++// - Switching the radio off with the knob also removes power from the potentiometer, so its reading falls. The battery
++//   reading falls at the same instant, and while it is low the last position is kept.
++// - Never returns 0: the speaker is still faintly audible with the knob at the bottom.
+ static int8_t volume(void)
+ {
+-	return -1;
++	static const volume_pot_cal_t cal = { 2, 327, 1970, VOLUME_POT_NO_MUTE };
++	if (settled() && battery_now_mv() >= PWRSW_OFF_MV) {
++		vol_pct = volume_pot_percent(&vol_pot, &cal, adc_read(CH_VOLUME));
++	}
++	return vol_pct;
+ }
+ 
+ // The volume knob switch breaks the battery sense line while the latch holds the supply (hardware-md380.md 10.1):
 diff --git a/boards/mduv380/board.mk b/boards/mduv380/board.mk
 index 4daeec5..5d36210 100644
 --- a/boards/mduv380/board.mk
@@ -2511,6 +2591,73 @@ index 0000000..ac70a9f
 +#define RADIO_TASK_STACK	784
 +#define configTOTAL_HEAP_SIZE	(28 * 1024 + 512)
 +#endif
+diff --git a/boards/uv380_family/power_uvf.c b/boards/uv380_family/power_uvf.c
+index 3678223..5c92054 100644
+--- a/boards/uv380_family/power_uvf.c
++++ b/boards/uv380_family/power_uvf.c
+@@ -8,6 +8,7 @@
+ #include "pins.h"
+ #include "hal_time.h"
+ #include "radio/power_switch.h"
++#include "radio/volume_pot.h"
+ #include "audio/miclevel/miclevel.h"
+ 
+ enum { CH_VOLUME, CH_BATTERY, CH_MIC, CH_TEMP, CH_COUNT };
+@@ -16,20 +17,14 @@ enum { CH_VOLUME, CH_BATTERY, CH_MIC, CH_TEMP, CH_COUNT };
+ #define SETTLE_MS		1500		// readings settle after power-up (spec 11.1)
+ #define FILTER_MS		10000		// time constant of the displayed battery voltage
+ 
+-// Volume pot (spec 11.2): log taper, the breakpoint sits near the middle of the rotation; the ends and the break are the
+-// radio's (uvf_variant)
+-#define VOL_MIN			((int32_t)uvf_variant.vol_min)
+-#define VOL_BREAK		((int32_t)uvf_variant.vol_break)
+-#define VOL_MAX			((int32_t)uvf_variant.vol_max)
+ #define VOL_MUTE_ZONE		5		// counts above the minimum that still read 0
+-#define VOL_HYSTERESIS		5
+ 
+ static volatile uint16_t samples[SCANS * CH_COUNT];
+ static bool started;
+ static uint32_t start_ms;
+ static uint32_t filtered_mv, filter_ms;
+ static pwrsw_t pwrsw;
+-static bool vol_muted = true;
++static volume_pot_t vol_pot;
+ 
+ static void adc_start(void)
+ {
+@@ -152,28 +147,12 @@ static uint8_t battery_pct(void)
+ 	return 100;
+ }
+ 
+-// Two linear segments: minimum..breakpoint is 0..50 %, breakpoint..maximum is 50..100 %. The bottom reads 0 with
+-// a little hysteresis so a knob resting at the stop doesn't flicker
++// Volume potentiometer (spec 11.2): each radio has its own readings (uvf_variant)
+ static int8_t volume(void)
+ {
+-	int32_t raw = adc_read(CH_VOLUME);
+-	int32_t mute_edge = VOL_MIN + VOL_MUTE_ZONE + (vol_muted ? VOL_HYSTERESIS : 0);
+-	vol_muted = raw <= mute_edge;
+-	if (vol_muted) {
+-		return 0;
+-	}
+-	int32_t pct;
+-	if (raw < VOL_BREAK) {
+-		pct = (raw - VOL_MIN) * 50 / (VOL_BREAK - VOL_MIN);
+-	} else {
+-		pct = 50 + (raw - VOL_BREAK) * 50 / (VOL_MAX - VOL_BREAK);
+-	}
+-	if (pct < 1) {
+-		pct = 1;	// out of the mute zone always means some volume
+-	} else if (pct > 100) {
+-		pct = 100;
+-	}
+-	return (int8_t)pct;
++	const volume_pot_cal_t cal = { (int16_t)uvf_variant.vol_min, (int16_t)uvf_variant.vol_break,
++				       (int16_t)uvf_variant.vol_max, VOL_MUTE_ZONE };
++	return volume_pot_percent(&vol_pot, &cal, adc_read(CH_VOLUME));
+ }
+ 
+ // The volume knob switch cuts the battery sense line: a few low readings in a row mean the user switched off
 diff --git a/config/features.mk b/config/features.mk
 index 9e5b777..f75ca07 100644
 --- a/config/features.mk
@@ -17599,7 +17746,7 @@ index 945d95d..e742b0b 100644
  		f->wrong_sys, f->hunts, f->cc_lost, f->voice_lost, f->wrong_call);
  	dl_text(t, "p25t.retunes=%u\np25t.untuned=%u\np25t.skips=%u\n", (unsigned)tv.retunes, (unsigned)tv.untuned,
 diff --git a/core/debuglink/debuglink_view_radio.c b/core/debuglink/debuglink_view_radio.c
-index 2e1548d..32696f2 100644
+index 2e1548d..1386454 100644
 --- a/core/debuglink/debuglink_view_radio.c
 +++ b/core/debuglink/debuglink_view_radio.c
 @@ -20,6 +20,9 @@
@@ -17623,7 +17770,19 @@ index 2e1548d..32696f2 100644
  
  #define DL_SETTING_MIC_GAIN	29u	// SETTING id of the mic gain step (radio/mic_gain.h)
  #define DL_SETTING_ENC_OPTIONS	31u	// SETTING id of the vocoder's encode options (VOCODER_OPT_*)
-@@ -246,7 +253,7 @@ static bool set_one(radio_settings_t *s, uint8_t id, uint16_t v)
+@@ -191,6 +198,11 @@ void debuglink_view_radio(const radio_view_t *v, dl_text_t *t)
+ 	static const char *const vsrc[] = { "none", "knob", "soft", "override", "hold" };
+ 	dl_text(t, "volume.soft=%u\nvolume.sent=%d\nvolume.src=%s\nvolume.max=%u\nvolume.step=%u\nvolume.override=%d\n",
+ 		radio_volume_soft(), v->volume, word(v->volume_src, vsrc, 5), RADIO_VOLUME_MAX, v->volume_step, v->volume_override);
++	// Sent only for a radio that can't set its volume: elsewhere volume.sent already shows the level, and this reply has
++	// little room left
++	if (v->volume_src == RVOL_NONE && v->volume_knob >= 0) {
++		dl_text(t, "volume.knob=%d\n", v->volume_knob);
++	}
+ #if CONFIG_BEEP
+ 	beep_stats_t b;
+ 	beep_get_stats(&b);
+@@ -246,7 +258,7 @@ static bool set_one(radio_settings_t *s, uint8_t id, uint16_t v)
  	case 1: s->tot_s = v; break;
  	case 2: s->tot_warn_s = (uint8_t)v; break;
  	case 3: if (v > RADIO_BCL_WRONG_TONE) return false; s->bcl = (uint8_t)v; break;
@@ -17632,7 +17791,7 @@ index 2e1548d..32696f2 100644
  	case 5: s->tx_inhibit = v != 0; break;
  	case 6: if (v > 2) return false; s->scan_resume = (uint8_t)v; break;
  	case 7: s->scan_hold_s = (uint8_t)v; break;
-@@ -274,6 +281,11 @@ static bool set_one(radio_settings_t *s, uint8_t id, uint16_t v)
+@@ -274,6 +286,11 @@ static bool set_one(radio_settings_t *s, uint8_t id, uint16_t v)
  	case 30: if (v > RADIO_DUAL_DELAY_MAX_MS) return false; s->dual_delay_ms = v; break;
  	case 33: if (v >= RADIO_CWID_CODES || !CONFIG_SFR_CWID) return false; s->sfr_cwid = (uint8_t)v; break;
  	case 34: if (v > 2 || (v == 2 && !CONFIG_SFR_DUALPATH_RX)) return false; s->sfr_rx = (uint8_t)v; break;
@@ -17644,7 +17803,7 @@ index 2e1548d..32696f2 100644
  	default: return false;
  	}
  	return true;
-@@ -389,12 +401,13 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
+@@ -389,12 +406,13 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
  	case DL_OP_DMR_FIELDS:
  		// mode (0xFF = keep, else radio_mode_t), color code (0xFF = keep), timeslot (0 = keep): on a channel they are
  		// temporary changes, in the VFO the VFO's own settings. The radio core refuses what it can't do
@@ -17660,7 +17819,7 @@ index 2e1548d..32696f2 100644
  		    ((a[1] != 0xFF || a[2] != 0) && !CONFIG_DMR)) {
  			return DL_ST_UNAVAILABLE;
  		}
-@@ -464,6 +477,32 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
+@@ -464,6 +482,32 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
  		return DL_ST_OK;
  #else
  		return DL_ST_UNAVAILABLE;
@@ -17693,7 +17852,7 @@ index 2e1548d..32696f2 100644
  #endif
  	}
  	case DL_OP_VFO_SFR:
-@@ -636,6 +675,18 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
+@@ -636,6 +680,18 @@ uint8_t debuglink_radio_feature_op(uint8_t op, const uint8_t *a, uint16_t len)
  			return DL_ST_BAD_ARG;
  		}
  		uint16_t v = (uint16_t)(a[1] | (a[2] << 8));
@@ -32938,6 +33097,19 @@ index eb2730d..024adf5 100644
  // The pattern's segments (for tests and docs); count returned
  uint8_t beep_pattern(beep_t b, const beep_seg_t **segs);
  void beep_get_stats(beep_stats_t *out);
+diff --git a/core/radio/cal_curve.h b/core/radio/cal_curve.h
+index 3861389..72eff52 100644
+--- a/core/radio/cal_curve.h
++++ b/core/radio/cal_curve.h
+@@ -2,7 +2,7 @@
+ // Copyright (c) 2026 The RadioFoundry Authors
+ // A factory calibration curve: values measured at a few frequencies, linear in between. Every radio's calibration
+ // reader uses it for PA drive, front-end tuning and the like; what differs between radios is only the rounding and what
+-// happens past the last point, so those are flags.
++// happens past the last point, so those are flags. A volume potentiometer's taper is one too (volume_pot.c).
+ //
+ // Inline on purpose: each reader calls it from one place with constant flags, so the compiler keeps only the paths
+ // that reader uses (the rounding and its 64-bit floor cost an STM32 build about 100 bytes as a shared function).
 diff --git a/core/radio/cw_audio.c b/core/radio/cw_audio.c
 new file mode 100644
 index 0000000..003b11d
@@ -33825,7 +33997,7 @@ index b7ab0a6..8fa5ecf 100644
 +
  #endif
 diff --git a/core/radio/radio.h b/core/radio/radio.h
-index 481293f..0059edf 100644
+index 481293f..fac69b9 100644
 --- a/core/radio/radio.h
 +++ b/core/radio/radio.h
 @@ -1,6 +1,7 @@
@@ -34052,13 +34224,15 @@ index 481293f..0059edf 100644
  	// DTMF (CONFIG_DTMF; radio-features.md 3.7)
  	bool dtmf_ready;	// a digit key would send its tone now (FM TX with PTT held, nothing else on the air)
  	char dtmf;		// the digit sounding, 0 = none
-@@ -483,10 +573,10 @@ typedef struct {
+@@ -482,11 +572,11 @@ typedef struct {
+ 	uint8_t volume_src;	// radio_volume_src_t: where that level comes from
  	uint8_t volume_step;	// the stored step (0..RADIO_VOLUME_MAX); in force when volume_src is RVOL_SOFT
  	int8_t volume_override;	// the debug link's step in force over the knob (RVOL_OVERRIDE), -1 = none
- 	int8_t volume_knob;	// the volume knob's position 0..100 % in force or not, -1 = none read
+-	int8_t volume_knob;	// the volume knob's position 0..100 % in force or not, -1 = none read
 -	// Air band (CONFIG_AM_RX; docs/spec/airband-and-broadcast.md 3): the receiver demodulates AM on this channel or
 -	// VFO frequency (an FM channel in 108-137 MHz on a radio that can); receive only. noise then holds the AM
 -	// squelch's value from the RSSI (radio/radio_am.h)
++	int8_t volume_knob;	// where the volume knob is, 0..100 %, even when it isn't setting the volume; -1 = not read
 +	// The receiver demodulates AM; noise holds the AM squelch value (radio/radio_am.h).
  	bool am;
 +	bool am_unavailable;	// hardware refused the requested AM demodulator
@@ -34242,6 +34416,26 @@ index 481293f..0059edf 100644
  // VFO `index`'s own settings (0 or 1), whether or not the radio is in it now (CONFIG_DUAL_WATCH). False: no frequency
  // yet
  bool radio_get_vfo(uint8_t index, channel_t *out);
+@@ -717,7 +887,7 @@ bool radio_dtmf_ready(void);
+ #define RADIO_VOLUME_DEFAULT	8
+ #define RADIO_VOLUME_KNOB	0xFF	// the debug link's "back to the knob" (and, with no knob, back to the default)
+ typedef enum {
+-	RVOL_NONE,		// the board has no hook: the volume works in analog hardware (the MCU can't set it)
++	RVOL_NONE,		// no hook: an analog volume the MCU can't set (it may still read the knob)
+ 	RVOL_KNOB,		// the MCU reads the knob and passes it on
+ 	RVOL_SOFT,		// no knob: the stored step
+ 	RVOL_OVERRIDE,		// a knob radio with the debug link's level in force
+@@ -729,8 +899,8 @@ void radio_req_volume_override(int8_t step);
+ // Hold the level in force and ignore the knob (the keys are locked), or follow the knob again: it takes the knob's
+ // level at once. RAM only. Does nothing without a knob
+ void radio_req_volume_hold(bool hold);
+-// Whether the MCU reads a volume knob (the level follows it): Settings > Key lock > Knob when locked is shown only then
+-bool radio_volume_knob(void);
++// Whether the level follows a volume knob the MCU reads: Settings > Key lock > Knob when locked is shown only then
++bool radio_volume_follows_knob(void);
+ bool radio_volume_soft(void);
+ // Whether the MCU can set the speaker level at all (the board has the hook): knob radios accept an override
+ bool radio_volume_settable(void);
 @@ -765,6 +935,9 @@ void radio_req_power_off(void);
  bool radio_power_off_busy(void);
  // The radio is still running after a power off (the knob holds the supply): back to normal operation
@@ -36385,7 +36579,7 @@ index 1abbfb3..36f68fa 100644
  bool radio_p25_poll(radio_p25_view_t *v);
  
 diff --git a/core/radio/radio_sm.c b/core/radio/radio_sm.c
-index 4df525c..a48b2a9 100644
+index 4df525c..2de91bb 100644
 --- a/core/radio/radio_sm.c
 +++ b/core/radio/radio_sm.c
 @@ -1,5 +1,6 @@
@@ -40679,53 +40873,12 @@ index 4df525c..a48b2a9 100644
  		if (tx_tone(RADIO_BURST_HZ)) {
  			sm->view.tone_burst = true;
  			sm->burst_end_ms = max_ms != 0 ? (now_ms + max_ms) | 1u : 0;	// | 1: never 0, "no limit"
-@@ -7680,96 +9680,1675 @@ static void scope_tune(radio_sm_t *sm, uint32_t now_ms)
- 			sm->scope_ms = now_ms;
- 			return;
+@@ -7721,55 +9721,1634 @@ static void scope_start(radio_sm_t *sm, uint32_t lo_hz, uint32_t step_hz, uint8_
+ 			sm->board_mode = RADIO_MODE_FM;
+ 			board.radio->set_mode(RADIO_MODE_FM);
  		}
--		v->dbm[v->pos] = -128;	// a frequency the radio can't receive: left empty
--		scope_next(v);
-+		v->dbm[v->pos] = -128;	// a frequency the radio can't receive: left empty
-+		scope_next(v);
-+	}
-+}
-+
-+static void scope_stop(radio_sm_t *sm, uint32_t tune_hz, uint32_t now_ms)
-+{
-+	if (!sm->scope_on)
-+		return;
-+	sm->scope_on = false;
-+	sm->view.scope.on = false;
-+	if (tune_hz != 0 && board_in_band(tune_hz, false)) {
-+		radio_req_t r = { .type = RREQ_VFO, .arg = 1 };
-+		radio_sm_request(sm, &r, now_ms);
-+		r = (radio_req_t){ .type = RREQ_VFO_SET, .arg = (int32_t)tune_hz };
-+		radio_sm_request(sm, &r, now_ms);
-+	}
-+	tune(sm, now_ms);	// the channel (or the VFO) back as it was, in its own mode
-+}
-+
-+static void scope_start(radio_sm_t *sm, uint32_t lo_hz, uint32_t step_hz, uint8_t n, uint32_t now_ms)
-+{
-+	if (n == 0 || step_hz == 0 || sm->view.state == RS_TX || sm->ptt || sm->hotspot || BENCH_HELD(sm))
-+		return;
-+	if (n > RADIO_SCOPE_BINS)
-+		n = RADIO_SCOPE_BINS;
-+	radio_scope_view_t *v = &sm->view.scope;
-+	if (!sm->scope_on) {
-+		scan_stop(sm, true, now_ms);
-+		end_reception(sm, now_ms);
-+		// the receiver in FM, the DMR stack and an air mode stopped, as tune() leaves them for an FM channel
-+		if (sm->board_mode == RADIO_MODE_DMR)
-+			dmr_end(sm);
-+#if CONFIG_AIR
-+		if (air_running())
-+			air_stop(sm);
-+#endif
-+		if (sm->board_mode != RADIO_MODE_FM) {
-+			sm->board_mode = RADIO_MODE_FM;
-+			board.radio->set_mode(RADIO_MODE_FM);
-+		}
+-		sm->scope_on = true;
+-		v->sweep = 0;
 +		sm->scope_on = true;
 +		v->sweep = 0;
 +	}
@@ -42159,19 +42312,38 @@ index 4df525c..a48b2a9 100644
 +	default:
 +		sm->view.cw.refused = true;
 +		break;
-+	}
-+	changed(sm);
-+}
-+
+ 	}
+-	v->lo_hz = lo_hz;
+-	v->step_hz = step_hz;
+-	v->n = n;
+-	v->pos = 0;
+-	v->on = true;
+-	memset(v->dbm, -128, sizeof v->dbm);
+-	scope_tune(sm, now_ms);
+-	outputs(sm);
+ 	changed(sm);
+ }
+ 
+-static void scope_poll(radio_sm_t *sm, uint32_t now_ms)
 +static void cw_receive_char(radio_sm_t *sm, char c)
-+{
+ {
+-	radio_scope_view_t *v = &sm->view.scope;
+-	if (now_ms - sm->scope_ms < SCOPE_SETTLE_MS)
 +	bool evidence = cw_rx_evidence(&sm->cw_envelope);
 +	if (sm->view.cw.evidence != evidence) {
 +		sm->view.cw.evidence = evidence;
 +		changed(sm);
 +	}
 +	if (c == 0)
-+		return;
+ 		return;
+-	radio_status_t st = { 0 };
+-	board.radio->status(&st);
+-	int16_t d = st.rssi_dbm < 0 ? st.rssi_dbm : -127;
+-	v->dbm[v->pos] = (int8_t)(d < -127 ? -127 : d);
+-	scope_next(v);
+-	if ((v->pos & 3u) == 0)
+-		changed(sm);	// the screen follows every fourth step
+-	scope_tune(sm, now_ms);
 +	char *text = sm->view.cw.text;
 +	unsigned len = strlen(text);
 +	if (len == CW_RX_TEXT_MAX)
@@ -42179,8 +42351,10 @@ index 4df525c..a48b2a9 100644
 +	text[len] = c;
 +	text[len + 1u] = '\0';
 +	changed(sm);
-+}
-+
+ }
+ 
+-// A request that changes what the receiver is tuned to ends a scan first (it stays where it is)
+-static bool retunes(uint8_t type)
 +// The modem delivers 32 ms halves, unrelated to the radio task's 10 ms tick. Decode on the sample clock so
 +// batching, task jitter and a slow status read cannot turn dots into dashes or join neighboring letters.
 +static void cw_receive_audio(radio_sm_t *sm, uint32_t now_ms)
@@ -42231,13 +42405,18 @@ index 4df525c..a48b2a9 100644
 +				cw_receive_char(sm, cw_rx_key_sample(&sm->cw_envelope, sm->cw_sample_ms, keyed, true));
 +			}
 +		}
- 	}
- }
- 
--static void scope_stop(radio_sm_t *sm, uint32_t tune_hz, uint32_t now_ms)
++	}
++}
++
 +static void cw_tool_tick(radio_sm_t *sm, uint32_t now_ms)
  {
--	if (!sm->scope_on)
+-	switch (type) {
+-	case RREQ_CH_STEP: case RREQ_ZONE_POS: case RREQ_ZONE: case RREQ_VFO: case RREQ_VFO_STEP: case RREQ_VFO_SET:
+-	case RREQ_VFO_TX: case RREQ_BANDWIDTH: case RREQ_TONE: case RREQ_MODE: case RREQ_DMR_TS: case RREQ_DMR_CC: case RREQ_VFO_COPY:
+-	case RREQ_VFO_SFR:
+-		return true;
+-	default:
+-		return false;
 +	if (sm->cw_audio_guard && !permit_busy() && !beep_streaming())
 +		sm->cw_audio_guard = false;
 +	if (!cw_tool_in_use(sm))
@@ -42264,59 +42443,12 @@ index 4df525c..a48b2a9 100644
 +		}
 +		if (sm->cw_rf.done)
 +			cw_rf_stop(sm, now_ms);
- 		return;
--	sm->scope_on = false;
--	sm->view.scope.on = false;
--	if (tune_hz != 0 && board_in_band(tune_hz, false)) {
--		radio_req_t r = { .type = RREQ_VFO, .arg = 1 };
--		radio_sm_request(sm, &r, now_ms);
--		r = (radio_req_t){ .type = RREQ_VFO_SET, .arg = (int32_t)tune_hz };
--		radio_sm_request(sm, &r, now_ms);
- 	}
--	tune(sm, now_ms);	// the channel (or the VFO) back as it was, in its own mode
--}
--
--static void scope_start(radio_sm_t *sm, uint32_t lo_hz, uint32_t step_hz, uint8_t n, uint32_t now_ms)
--{
--	if (n == 0 || step_hz == 0 || sm->view.state == RS_TX || sm->ptt || sm->hotspot || BENCH_HELD(sm))
++		return;
++	}
 +	if (!cw_tool_available(sm) || (sm->view.cw.active && sm->cw_hz != sm->view.ch.rx_hz)) {
 +		cw_tool_stop(sm, now_ms);
- 		return;
--	if (n > RADIO_SCOPE_BINS)
--		n = RADIO_SCOPE_BINS;
--	radio_scope_view_t *v = &sm->view.scope;
--	if (!sm->scope_on) {
--		scan_stop(sm, true, now_ms);
--		end_reception(sm, now_ms);
--		// the receiver in FM, the DMR stack and an air mode stopped, as tune() leaves them for an FM channel
--		if (sm->board_mode == RADIO_MODE_DMR)
--			dmr_end(sm);
--#if CONFIG_AIR
--		if (air_running())
--			air_stop(sm);
--#endif
--		if (sm->board_mode != RADIO_MODE_FM) {
--			sm->board_mode = RADIO_MODE_FM;
--			board.radio->set_mode(RADIO_MODE_FM);
--		}
--		sm->scope_on = true;
--		v->sweep = 0;
- 	}
--	v->lo_hz = lo_hz;
--	v->step_hz = step_hz;
--	v->n = n;
--	v->pos = 0;
--	v->on = true;
--	memset(v->dbm, -128, sizeof v->dbm);
--	scope_tune(sm, now_ms);
--	outputs(sm);
--	changed(sm);
--}
--
--static void scope_poll(radio_sm_t *sm, uint32_t now_ms)
--{
--	radio_scope_view_t *v = &sm->view.scope;
--	if (now_ms - sm->scope_ms < SCOPE_SETTLE_MS)
++		return;
++	}
 +	if (sm->view.cw.preview && !beep_morse_busy()) {
 +		sm->view.cw.preview = false;
 +		changed(sm);
@@ -42325,27 +42457,7 @@ index 4df525c..a48b2a9 100644
 +		return;
 +	if (sm->cw_capture) {
 +		cw_receive_audio(sm, now_ms);
- 		return;
--	radio_status_t st = { 0 };
--	board.radio->status(&st);
--	int16_t d = st.rssi_dbm < 0 ? st.rssi_dbm : -127;
--	v->dbm[v->pos] = (int8_t)(d < -127 ? -127 : d);
--	scope_next(v);
--	if ((v->pos & 3u) == 0)
--		changed(sm);	// the screen follows every fourth step
--	scope_tune(sm, now_ms);
--}
--
--// A request that changes what the receiver is tuned to ends a scan first (it stays where it is)
--static bool retunes(uint8_t type)
--{
--	switch (type) {
--	case RREQ_CH_STEP: case RREQ_ZONE_POS: case RREQ_ZONE: case RREQ_VFO: case RREQ_VFO_STEP: case RREQ_VFO_SET:
--	case RREQ_VFO_TX: case RREQ_BANDWIDTH: case RREQ_TONE: case RREQ_MODE: case RREQ_DMR_TS: case RREQ_DMR_CC: case RREQ_VFO_COPY:
--	case RREQ_VFO_SFR:
--		return true;
--	default:
--		return false;
++		return;
  	}
 +	radio_status_t status;
 +	board.radio->status(&status);
@@ -42851,7 +42963,46 @@ index 4df525c..a48b2a9 100644
  #if CONFIG_AIR_RAW
  	case RREQ_AIR_BENCH:
  		if ((req->arg & 0xFF) != 0) {
-@@ -8534,8 +12309,10 @@ static void battery_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8415,7 +12190,7 @@ bool radio_volume_soft(void)
+ 	       board.power->volume != NULL && board.power->volume() < 0;
+ }
+ 
+-bool radio_volume_knob(void)
++bool radio_volume_follows_knob(void)
+ {
+ 	return board.radio != NULL && board.radio->volume != NULL && board.power != NULL &&
+ 	       board.power->volume != NULL && board.power->volume() >= 0;
+@@ -8460,15 +12235,14 @@ uint8_t radio_volume_stored(uint8_t step)
+ }
+ 
+ // Follow a volume knob the MCU reads (soft volume): pass changes of 2 % or more, and the ends exactly. A radio with
+-// no knob (volume() = -1) gets the stored step instead, and a knob radio the debug link's override
+-// (radio-features.md 4.2)
++// no knob (volume() = -1) gets the stored step instead, and a knob radio the debug link's override. A radio that can
++// read its knob but can't set the volume only records where the knob is (radio-features.md 4.2)
+ static void follow_volume(radio_sm_t *sm)
+ {
+-	if (board.radio->volume == NULL || board.power == NULL || board.power->volume == NULL) {
++	if (board.power == NULL || board.power->volume == NULL) {
+ 		return;
+ 	}
+ 	int v = board.power->volume();
+-	uint8_t src = RVOL_KNOB;
+ 	if (v >= 0) {
+ 		// The knob's own position, with the same 2 % filter as the level below, in force or not: the UI shows the
+ 		// unlock hint when a held knob turns
+@@ -8479,6 +12253,10 @@ static void follow_volume(radio_sm_t *sm)
+ 			changed(sm);
+ 		}
+ 	}
++	if (board.radio->volume == NULL) {
++		return;		// the firmware can't set the volume here: nothing more to do
++	}
++	uint8_t src = RVOL_KNOB;
+ 	if (v < 0) {
+ 		v = radio_volume_percent(sm->vol_step);
+ 		src = RVOL_SOFT;
+@@ -8534,8 +12312,10 @@ static void battery_poll(radio_sm_t *sm, uint32_t now_ms)
  	uint16_t mv = board.power->battery_mv();
  	uint8_t pct = board.power->battery_pct != NULL ? board.power->battery_pct() : 0;
  	batt_event_t ev = batt_update(&sm->batt, mv, board.battery_low_mv, board.battery_critical_mv, now_ms);
@@ -42863,7 +43014,7 @@ index 4df525c..a48b2a9 100644
  		sm->view.battery = sm->batt.level;
  		sm->view.battery_pct = pct;
  		changed(sm);
-@@ -8556,6 +12333,14 @@ static void battery_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8556,6 +12336,14 @@ static void battery_poll(radio_sm_t *sm, uint32_t now_ms)
  #if CONFIG_BATTERY_SAVE
  static bool save_allowed(const radio_sm_t *sm, uint32_t now_ms)
  {
@@ -42878,7 +43029,7 @@ index 4df525c..a48b2a9 100644
  	if (sm->set.rx_save == 0 || board.radio->rx_sleep == NULL || sm->view.ch.mode != RADIO_MODE_FM || sm->hotspot ||
  			sm->view.state != RS_IDLE || sm->view.monitor || sm->ptt || sm->view.ch.no_eco || sm->view.bcast) {
  		return false;
-@@ -8565,6 +12350,11 @@ static bool save_allowed(const radio_sm_t *sm, uint32_t now_ms)
+@@ -8565,6 +12353,11 @@ static bool save_allowed(const radio_sm_t *sm, uint32_t now_ms)
  		return false;	// a sleeping receiver misses packets
  	}
  #endif
@@ -42890,7 +43041,7 @@ index 4df525c..a48b2a9 100644
  #if CONFIG_SCAN
  	if (scan_on(&sm->scan)) {
  		return false;
-@@ -8639,7 +12429,13 @@ static uint8_t close_polls(void)
+@@ -8639,7 +12432,13 @@ static uint8_t close_polls(void)
  #if CONFIG_VOX
  static bool vox_enabled(const radio_sm_t *sm)
  {
@@ -42904,7 +43055,7 @@ index 4df525c..a48b2a9 100644
  			board.power == NULL || board.power->mic_level == NULL) {
  		return false;
  	}
-@@ -8650,15 +12446,20 @@ static bool vox_enabled(const radio_sm_t *sm)
+@@ -8650,15 +12449,20 @@ static bool vox_enabled(const radio_sm_t *sm)
  
  static void vox_poll(radio_sm_t *sm, uint32_t now_ms)
  {
@@ -42928,7 +43079,7 @@ index 4df525c..a48b2a9 100644
  			sm->vox_count = 0;
  			return;
  		}
-@@ -8666,6 +12467,8 @@ static void vox_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8666,6 +12470,8 @@ static void vox_poll(radio_sm_t *sm, uint32_t now_ms)
  			return;
  		}
  		sm->vox_count = 0;
@@ -42937,7 +43088,7 @@ index 4df525c..a48b2a9 100644
  		sm->vox_quiet_ms = 0;
  		ptt_down(sm, now_ms);
  		sm->vox_keyed = sm->ptt;
-@@ -8680,7 +12483,7 @@ static void vox_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8680,7 +12486,7 @@ static void vox_poll(radio_sm_t *sm, uint32_t now_ms)
  	}
  #endif
  	uint8_t level = vox_enabled(sm) ? board.power->mic_level() : 0;
@@ -42946,7 +43097,7 @@ index 4df525c..a48b2a9 100644
  		sm->vox_quiet_ms = 0;
  		return;
  	}
-@@ -8701,7 +12504,8 @@ static void vox_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8701,7 +12507,8 @@ static void vox_poll(radio_sm_t *sm, uint32_t now_ms)
  // reading itself otherwise (FM, idle, hotspot). The squelch and scan keep using the raw reading.
  static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
  {
@@ -42956,7 +43107,7 @@ index 4df525c..a48b2a9 100644
  		sm->rssi_ring_n = 0;
  		return rssi_dbm;
  	}
-@@ -8728,14 +12532,25 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
+@@ -8728,14 +12535,25 @@ static int16_t rssi_held(radio_sm_t *sm, int16_t rssi_dbm)
  
  void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
  {
@@ -42983,7 +43134,7 @@ index 4df525c..a48b2a9 100644
  		reload(sm, now_ms);
  		persist(sm, now_ms);
  	}
-@@ -8763,8 +12578,23 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8763,8 +12581,23 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
  		scope_poll(sm, now_ms);	// the band scope has the receiver: no APRS, squelch, scan or saving
  		return;
  	}
@@ -43008,7 +43159,7 @@ index 4df525c..a48b2a9 100644
  #endif
  	// The reference trim changed (RREQ_RETUNE): one tune once it has held still, so stepping it drops a reception once,
  	// not at every step. It waits for an APRS job; while transmitting or a hotspot, for the end of it
-@@ -8808,9 +12638,27 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8808,9 +12641,27 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
  	if (sm->view.am && own_rx) {
  		st.tone_ok = true;	// no sub-audio in AM; the board gives the AM squelch value (hal_radio.h rx_am)
  	}
@@ -43036,7 +43187,7 @@ index 4df525c..a48b2a9 100644
  #if CONFIG_DMR
  	// The modem may not report a level per burst: then the call's level is the held one while a call is heard. A
  	// finished call keeps its last value (dmr_publish leaves it alone once the stack's own is 0 and the state is idle).
-@@ -8908,6 +12756,18 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8908,6 +12759,18 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
  			}
  		}
  #endif
@@ -43055,7 +43206,7 @@ index 4df525c..a48b2a9 100644
  #if CONFIG_SUBTONE
  		if (sm->tail_ms != 0) {
  			tail_poll(sm, now_ms);
-@@ -8927,14 +12787,18 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8927,14 +12790,18 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
  			sm->burst_timed = sm->burst_held = false;
  			sm->burst_ms = sm->burst_end_ms = 0;
  			if (sm->roger_ms != 0 || sm->view.tone_burst) {
@@ -43077,7 +43228,7 @@ index 4df525c..a48b2a9 100644
  #endif
  			board.radio->tx_off();
  			deny(sm, TXDENY_TIMEOUT);	// until PTT is released
-@@ -8951,23 +12815,33 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8951,23 +12818,33 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
  	// Open on carrier (noise below the level's threshold) and the RX tone, both; the monitor overrides (outputs())
  	follow_tone(sm, st.tone_ok);
  	uint8_t sq = sm->view.squelch;
@@ -43115,7 +43266,7 @@ index 4df525c..a48b2a9 100644
  		if (sm->view.state == RS_TX_DENIED) {
  			// A busy refusal over a reception (deny_rx): its audio stops where the squelch closes; the refusal
  			// stays until PTT is released
-@@ -8977,6 +12851,12 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
+@@ -8977,6 +12854,12 @@ void radio_sm_poll(radio_sm_t *sm, uint32_t now_ms)
  			end_reception(sm, now_ms);
  		}
  		changed(sm);
@@ -43128,7 +43279,7 @@ index 4df525c..a48b2a9 100644
  	}
  #if CONFIG_SATELLITE_TLE
  	satellite_apply_pending(sm, now_ms);
-@@ -9026,6 +12906,26 @@ static void sfr_rpt_tick(radio_sm_t *sm, uint32_t now_ms)
+@@ -9026,6 +12909,26 @@ static void sfr_rpt_tick(radio_sm_t *sm, uint32_t now_ms)
  
  void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
  {
@@ -43155,7 +43306,7 @@ index 4df525c..a48b2a9 100644
  	sm->led_now = now_ms;
  	if (codeplug_kv_serial() != kv_seen) {
  		kv_load(sm, now_ms);	// a key written (menu, debug link): its value only, without a codeplug reload
-@@ -9038,11 +12938,17 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
+@@ -9038,11 +12941,17 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
  #if RADIO_SM_CW
  	cw_service(sm, now_ms);
  #endif
@@ -43173,7 +43324,7 @@ index 4df525c..a48b2a9 100644
  	}
  #if CONFIG_SFR
  	if (sm->sfr_rpt) {
-@@ -9065,13 +12971,27 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
+@@ -9065,13 +12974,27 @@ void radio_sm_tick(radio_sm_t *sm, uint32_t now_ms)
  #endif
  #if CONFIG_AIR
  	if (air_running()) {
@@ -45727,6 +45878,67 @@ index 0000000..f5a98fa
 +bool sig_rec_decode(const uint8_t *v, int len, sig_event_t ev, sig_rec_t *r);
 +void sig_rec_encode(const sig_rec_t *r, uint8_t out[SIG_REC_LEN]);
 +
++
++#endif
+diff --git a/core/radio/volume_pot.c b/core/radio/volume_pot.c
+new file mode 100644
+index 0000000..4ae81a9
+--- /dev/null
++++ b/core/radio/volume_pot.c
+@@ -0,0 +1,19 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// A volume potentiometer read on an ADC (volume_pot.h)
++#include "radio/volume_pot.h"
++#include "radio/cal_curve.h"
++
++int8_t volume_pot_percent(volume_pot_t *s, const volume_pot_cal_t *cal, int32_t raw)
++{
++	if (cal->mute != VOLUME_POT_NO_MUTE) {
++		s->turned_up = raw > cal->min + cal->mute + (s->turned_up ? 0 : VOLUME_POT_HYSTERESIS);
++		if (!s->turned_up) {
++			return 0;
++		}
++	}
++	const uint32_t points[] = { (uint32_t)cal->min, (uint32_t)cal->mid, (uint32_t)cal->max };
++	static const int32_t percents[] = { 0, 50, 100 };
++	int32_t pct = cal_curve_at(points, percents, 3, (uint32_t)raw, 0);
++	return (int8_t)(pct < 1 ? 1 : pct);	// 0 is kept for silence
++}
+diff --git a/core/radio/volume_pot.h b/core/radio/volume_pot.h
+new file mode 100644
+index 0000000..a65d95c
+--- /dev/null
++++ b/core/radio/volume_pot.h
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Turns the ADC reading of a volume potentiometer into a knob position from 0 to 100 % (docs/spec/radio-features.md 4.2).
++// The potentiometer is logarithmic, so one straight line doesn't fit it. Two do: from the reading at the bottom to the
++// reading at mid-rotation is 0 to 50 %, and from there to the reading at the top is 50 to 100 %. The board supplies the
++// readings; nothing here touches hardware.
++#ifndef RADIO_VOLUME_POT_H
++#define RADIO_VOLUME_POT_H
++
++#include <stdint.h>
++#include <stdbool.h>
++
++// A silent knob has to be turned this many counts past the mute zone before it counts as turned up. Without that gap,
++// noise on a knob left at the edge would switch the position between 0 and 1
++#define VOLUME_POT_HYSTERESIS	5
++// For mute: this radio's knob doesn't silence the speaker at the bottom (or nobody has checked), so never report 0
++#define VOLUME_POT_NO_MUTE	(-1)
++
++typedef struct {
++	int16_t min, mid, max;	// ADC readings with the knob at the bottom, at mid-rotation and at the top
++	int16_t mute;		// readings up to min + mute are silent (0 %), or VOLUME_POT_NO_MUTE
++} volume_pot_cal_t;
++
++typedef struct {
++	bool turned_up;		// the knob is above the silent zone. Zero it at start-up: the knob counts as silent
++} volume_pot_t;
++
++int8_t volume_pot_percent(volume_pot_t *s, const volume_pot_cal_t *cal, int32_t raw);
 +
 +#endif
 diff --git a/core/settings/settings.c b/core/settings/settings.c
@@ -60683,7 +60895,7 @@ index 7d3d6a5..5056274 100644
  			radio_get_view(&view);
  		}
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index f16d895..5380745 100644
+index f16d895..b558b20 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -1,6 +1,7 @@
@@ -62478,7 +62690,35 @@ index f16d895..5380745 100644
  }
  #endif
  
-@@ -2408,6 +3503,381 @@ __attribute__((noinline)) static void knob_tick(const radio_view_t *v)
+@@ -2381,19 +3476,21 @@ static void knob_moved(const radio_view_t *v)
+ 	}
+ 	bool first = knob_last < 0;
+ 	knob_last = k;
+-	if (!first && ui_st.locked && ui_st.knob_lock) {
++	// Turning the knob while locked shows how to unlock, because the radio is ignoring the knob. A radio that can only
++	// watch its knob can't ignore it (the volume still changes), so it shows nothing
++	if (!first && ui_st.locked && ui_st.knob_lock && (ui_svc_features() & UI_FEAT_VOLUME_KNOB)) {
+ 		ui_toast(locked_text(has_quick_key));
+ 	}
+ }
+ 
+-// The knob turned (#354): the level the radio core passed on changed, from the knob both times. Read from the radio's
+-// own view, not dual watch's per-side one. The first level (power-up) and a change of source (the debug link taking
+-// over or giving back) set the reference without a bar. The bar wakes the backlight: turning the knob is using the
+-// radio
++// Shows the volume bar after the knob is turned (#354). The level is the one the radio core applied from the knob; on a
++// radio that can't set the level (RVOL_NONE) it is the knob's position, or -1 if the knob isn't read. The level is taken
++// from the radio's own view, not dual watch's per-side one. No bar for the first level after power-up, or when the debug
++// link takes over the volume or gives it back. The bar also turns the backlight on, since the user is using the radio
+ #if CONFIG_VOLUME_BAR
+ __attribute__((noinline)) static void knob_tick(const radio_view_t *v)
+ {
+-	int8_t lvl = v->volume_src == RVOL_KNOB ? v->volume : -1;
++	int8_t lvl = v->volume_src == RVOL_KNOB ? v->volume : v->volume_src == RVOL_NONE ? v->volume_knob : -1;
+ 	if (lvl >= 0 && knob_seen >= 0 && lvl != knob_seen) {
+ 		ui_st.volbar = (int8_t)radio_volume_step_of((uint8_t)lvl);
+ 		volbar_until = now + VOLUME_MS;
+@@ -2408,6 +3505,381 @@ __attribute__((noinline)) static void knob_tick(const radio_view_t *v)
  }
  #endif
  
@@ -62860,7 +63100,7 @@ index f16d895..5380745 100644
  bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  {
  	static uint32_t serial_seen;
-@@ -2419,14 +3889,33 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -2419,14 +3891,33 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  #endif
  	now = now_ms;
  	ui_st.now_ms = now_ms;
@@ -62894,7 +63134,7 @@ index f16d895..5380745 100644
  #if CONFIG_CRASH_SCREEN
  	ui_crash_tick(now_ms);
  #endif
-@@ -2510,6 +3999,15 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -2510,6 +4001,15 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  	}
  	zone_queued = queued;
  #endif
@@ -62910,7 +63150,7 @@ index f16d895..5380745 100644
  #if CONFIG_DMR
  	recent_update(v);
  	// "DMR modem off" only once it's been off a while: a channel or mode change (APRS on FM and back, a retune)
-@@ -2609,6 +4107,13 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -2609,6 +4109,13 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  		set_locked(true);
  	}
  	use_tick(v);
@@ -62924,7 +63164,7 @@ index f16d895..5380745 100644
  #if CONFIG_DMR
  	hear_all_tick(v);
  #endif
-@@ -2653,6 +4158,18 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
+@@ -2653,6 +4160,18 @@ bool ui_app_tick(const radio_view_t *v, uint32_t now_ms)
  		hs_diag = false;
  #endif
  	if (now - last_refresh >= (fast ? REFRESH_FAST_MS : REFRESH_MS)) {
@@ -62943,7 +63183,7 @@ index f16d895..5380745 100644
  		last_refresh = now;
  		dirty = true;
  	}
-@@ -2669,6 +4186,10 @@ void ui_app_draw(void)
+@@ -2669,6 +4188,10 @@ void ui_app_draw(void)
  	uint32_t before = ui_strip_draws;
  	dirty = false;
  	draws++;
@@ -62954,7 +63194,7 @@ index f16d895..5380745 100644
  #if CONFIG_VOLUME_BAR
  	uint32_t hints = ui_hint_draws;
  #endif
-@@ -2741,7 +4262,7 @@ void ui_app_status(ui_app_status_t *s)
+@@ -2741,7 +4264,7 @@ void ui_app_status(ui_app_status_t *s)
  		gfx_text_alt(s->toast, 0, toast_text, sizeof toast_text, &more);
  		s->toast = toast_text;
  	}
@@ -77484,7 +77724,7 @@ index a8eb913..0a47c81 100644
  bool ui_freq_entry_digit(char *digits, uint8_t *len, char d);
  // The typed frequency, or 0 with a toast saying why (fewer than the MHz digits, not in a band)
 diff --git a/core/ui/ui_svc.h b/core/ui/ui_svc.h
-index e66fc04..cefe983 100644
+index e66fc04..6df8234 100644
 --- a/core/ui/ui_svc.h
 +++ b/core/ui/ui_svc.h
 @@ -1,5 +1,6 @@
@@ -77514,7 +77754,12 @@ index e66fc04..cefe983 100644
  
  // The UI services' one radio view copy (the UI task's only; too big for its stack). A service fetches it with
  // radio_get_view and reads it before returning: nothing may hold it across a call into another service
-@@ -54,6 +68,11 @@ extern radio_view_t ui_svc_view;
+@@ -50,10 +64,15 @@ extern radio_view_t ui_svc_view;
+ #define UI_FEAT_VOLUME		(1u << 17)	// the volume is the radio's to set: no knob (radio_volume_soft), VOL key + Settings
+ #define UI_FEAT_BCAST		(1u << 18)	// a broadcast FM receiver (radio_bcast_capable): its VFO step setting
+ #define UI_FEAT_ZONE_SHARE	(1u << 19)	// ui_svc_zone_* (zone sharing over DMR data, CONFIG_ZONE_SHARE)
+-#define UI_FEAT_VOLUME_KNOB	(1u << 21)	// the MCU reads a volume knob (radio_volume_knob): Settings > Key lock > Knob when locked
++#define UI_FEAT_VOLUME_KNOB	(1u << 21)	// the level follows a knob (radio_volume_follows_knob): Settings > Key lock > Knob when locked
  #define UI_FEAT_REF_TRIM	(1u << 20)	// a reference trim (hal_radio_t.ref_trim, radio/ref_trim.h): Freq trim setting
  #define UI_FEAT_P25		(1u << 22)	// P25 on this board (CONFIG_P25, radio_p25_fits): the VFO's mode tile offers it
  #define UI_FEAT_NXDN		(1u << 23)	// NXDN on this board (CONFIG_NXDN, radio_nxdn_fits): the same
@@ -78288,7 +78533,7 @@ index 10d36ca..b1b507c 100644
  }
  
 diff --git a/core/ui/ui_svc_radio.c b/core/ui/ui_svc_radio.c
-index 5649533..c1deea5 100644
+index 5649533..3752d82 100644
 --- a/core/ui/ui_svc_radio.c
 +++ b/core/ui/ui_svc_radio.c
 @@ -1,5 +1,6 @@
@@ -78566,6 +78811,15 @@ index 5649533..c1deea5 100644
  #endif
  
  bool ui_svc_hear_all(bool on)
+@@ -212,7 +441,7 @@ bool ui_svc_roam(uint8_t cmd)
+ uint32_t ui_svc_feat_radio(void)
+ {
+ 	bool motor = CONFIG_VIBRATE && board.power != NULL && board.power->vibrate != NULL;
+-	bool knob = radio_volume_knob();
++	bool knob = radio_volume_follows_knob();
+ 	return (CONFIG_SCAN ? UI_FEAT_SCAN : 0) | (CONFIG_DMR_ROAMING ? UI_FEAT_ROAMING : 0) |
+ 	       (motor ? UI_FEAT_VIBRATE : 0) | (radio_volume_soft() ? UI_FEAT_VOLUME : 0) |
+ 	       (knob ? UI_FEAT_VOLUME_KNOB : 0) |
 @@ -223,6 +452,15 @@ uint32_t ui_svc_feat_radio(void)
  #endif
  #if CONFIG_NXDN
@@ -83171,6 +83425,20 @@ index 0000000..ed9f1af
 +bool ysf_wx_rx_frame(ysf_wx_rx_t *rx, const ysf_rx_frame_t *f, ysf_wx_reply_t *reply);
 +
 +#endif
+diff --git a/drivers/modem/hrc5000/hrc5000.c b/drivers/modem/hrc5000/hrc5000.c
+index cbfeb03..cf325c0 100644
+--- a/drivers/modem/hrc5000/hrc5000.c
++++ b/drivers/modem/hrc5000/hrc5000.c
+@@ -79,7 +79,8 @@ enum {
+ #ifndef HRC5000_SPK_VOICE
+ #define HRC5000_SPK_VOICE	1
+ #endif
+-#define DAC_GAIN	0xC2
++// 0xC2 clipped decoded voice peaks at any knob position; 0x93 puts DMR voice at the FM receive level
++#define DAC_GAIN	0x93
+ #define RX_PATH_A	0x0E
+ #define RX_PATH_B_DMR_RX	0xFD
+ #define RX_PATH_B_OFF	0xFE	// receiver IF and audio disconnected: transmitting, and the FM modes
 diff --git a/drivers/modem/hrc7000/hrc7000.c b/drivers/modem/hrc7000/hrc7000.c
 index d522dfd..269b215 100644
 --- a/drivers/modem/hrc7000/hrc7000.c
@@ -84335,6 +84603,21 @@ index 22590b2..cc4a07d 100644
  } input_event_t;
  
  // One physical key: its bit in the scan mask and its short / long logical actions.
+diff --git a/hal/hal_power.h b/hal/hal_power.h
+index 1bd0574..d151fa3 100644
+--- a/hal/hal_power.h
++++ b/hal/hal_power.h
+@@ -17,7 +17,9 @@ typedef struct {
+ 	uint16_t (*battery_mv)(void);
+ 	// Battery percentage 0..100 from the board's own curve
+ 	uint8_t (*battery_pct)(void);
+-	// Volume knob position 0..100, or -1 if volume is not a knob the MCU reads
++	// Volume knob position 0..100, or -1 if the MCU doesn't read a volume knob. On a radio whose volume the firmware
++	// sets (hal_radio_t.volume), -1 must mean there is no knob, every time it is asked. Other radios may also return -1
++	// until the first reading is ready
+ 	int8_t (*volume)(void);
+ 	// False once the user has switched the radio off (the core then saves and calls latch(false))
+ 	bool (*switch_on)(void);
 diff --git a/hal/hal_radio.h b/hal/hal_radio.h
 index f995c94..e047cce 100644
 --- a/hal/hal_radio.h
