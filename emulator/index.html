@@ -85,6 +85,7 @@ dt{font-family:Michroma,sans-serif;font-size:11px;color:var(--acc);padding-top:3
 <div class="demo">
 <button class="btn" id="dCallA">Call on A</button>
 <button class="btn" id="dCallB">Call on B (not in database)</button>
+<button class="btn" id="dCallDx">Call from another country</button>
 <button class="btn" id="dEnd">End call</button>
 </div>
 <div class="demo" style="margin-top:8px"><button class="btn" id="dPass">ISS pass: last 40 seconds</button><button class="btn" id="dPass2">ISS pass: restart</button></div>
@@ -192,9 +193,10 @@ const MENU = [
   {t:'ZONES', s:'MEMORY BANKS // LOCAL', ic:'grid', badge:'12'},
   {t:'RECENT', s:'CALLS HEARD // 9', ic:'clock', badge:'9'},
   {t:'FAVORITES', s:'STARRED // 8', ic:'star', badge:'8'},
-  {t:'LOGBOOK', s:'SESSION LOG // 3', ic:'book', badge:'3'},
+  {t:'LOGBOOK', s:'SESSION LOG // 3', ic:'book', badge:'3', go:'logbook'},
   {t:'SETTINGS', s:'SYSTEM CONFIG // CODEPLUG & RF', ic:'gear', badge:''},
 ];
+const log = [{cs:'N5ABC', name:'ROBERT', id:'3140123'}, {cs:'DQ1ABC', name:'JONAS', id:'2629999'}, {cs:'JQ1ABC', name:'KEN', id:'4409999'}];
 const st = {
   scr:'radio', prev:'radio', dual:true, side:'A', ch:[0, 2], tx:false, scan:false,
   call:null, held:false, last:{cs:'N5ABC', name:'ROBERT', loc:'OKLAHOMA CITY, OK', id:'3140123', end:-21*60000},
@@ -528,6 +530,76 @@ function dual(t) {
   if (st.call) rxPopup(t);
 }
 
+/* ---------- country flags, from the DMR ID's country code ---------- */
+// stations in other countries for the demo button (made-up call signs)
+const DX = [
+  {cs:'DQ1ABC', name:'JONAS', loc:'HAMBURG', id:'2629999', rssi:-70},
+  {cs:'JQ1ABC', name:'KEN', loc:'OSAKA', id:'4409999', rssi:-84},
+  {cs:'GQ4ABC', name:'ALAN', loc:'LEEDS', id:'2349999', rssi:-76},
+  {cs:'PQ2ABC', name:'ANA', loc:'CURITIBA', id:'7249999', rssi:-90},
+  {cs:'VQ2ABC', name:'MIA', loc:'PERTH WA', id:'5059999', rssi:-81},
+  {cs:'IQ2ABC', name:'LUCA', loc:'MILANO', id:'2229999', rssi:-66},
+  {cs:'VQ3ABC', name:'MARIE', loc:'OTTAWA ON', id:'3029999', rssi:-73},
+  {cs:'FQ4ABC', name:'CHLOE', loc:'LYON', id:'2089999', rssi:-79},
+];
+const COUNTRY = { 310:'us', 311:'us', 312:'us', 313:'us', 314:'us', 315:'us', 316:'us', 262:'de', 440:'jp', 234:'gb', 724:'br', 505:'au', 222:'it', 302:'ca', 208:'fr' };
+const CNAME = { us:'USA', de:'GERMANY', jp:'JAPAN', gb:'UNITED KINGDOM', br:'BRAZIL', au:'AUSTRALIA', it:'ITALY', ca:'CANADA', fr:'FRANCE' };
+const USSTATE = { 3106:'CALIFORNIA', 3112:'FLORIDA', 3139:'OHIO', 3140:'OKLAHOMA', 3148:'TEXAS' };
+const flagOf = id => COUNTRY[String(id).slice(0, 3)] || null;
+const stateOf = id => flagOf(id) === 'us' ? USSTATE[String(id).slice(0, 4)] || '' : '';
+const heard = new Set();	// countries heard since the page loaded (the radio keeps its own)
+let nDx = 0;
+function flag(k, X, Y, w, h) {
+  const R = '#d82030', Wh = '#ffffff', B = '#143cb4', Ye = '#ffc800', G = '#008c46';
+  rect(X - 1, Y - 1, w + 2, h + 2, C.d);
+  x.save(); x.beginPath(); x.rect(X, Y, w, h); x.clip();
+  const bands = (cols, vert) => cols.forEach((c, i) => vert ? rect(X + i * w / cols.length, Y, w / cols.length + .5, h, c) : rect(X, Y + i * h / cols.length, w, h / cols.length + .5, c));
+  const disc = (cx, cy, r, c) => { x.fillStyle = c; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fill(); };
+  const line = (x1, y1, x2, y2, t, c) => { x.strokeStyle = c; x.lineWidth = t; x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke(); };
+  const union = (W2, H2) => {
+    rect(X, Y, W2, H2, B);
+    [[H2 / 4, Wh], [H2 / 10, R]].forEach(([t, c]) => { line(X, Y, X + W2, Y + H2, t, c); line(X, Y + H2, X + W2, Y, t, c); });
+    [[H2 / 3, Wh], [H2 / 5, R]].forEach(([t, c]) => { rect(X, Y + (H2 - t) / 2, W2, t, c); rect(X + (W2 - t) / 2, Y, t, H2, c); });
+  };
+  if (k === 'de') bands(['#000000', R, Ye]);
+  else if (k === 'it') bands([G, Wh, R], true);
+  else if (k === 'fr') bands([B, Wh, R], true);
+  else if (k === 'jp') { rect(X, Y, w, h, Wh); disc(X + w / 2, Y + h / 2, h * .3, R); }
+  else if (k === 'ca') {
+    rect(X, Y, w, h, Wh); rect(X, Y, w / 4, h, R); rect(X + w * .75, Y, w / 4, h, R);
+    [0, 1, 1, 4, 3, 6, 7, 5, 3, 1].forEach((r, i) => rect(X + w / 2 - r * h / 24 - .5, Y + h / 8 + i * h / 14, r * h / 12 + 1, h / 14 + .5, R));
+  }
+  else if (k === 'us') {
+    for (let i = 0; i < 7; i++) rect(X, Y + i * h / 7, w, h / 7 + .5, i & 1 ? Wh : R);
+    rect(X, Y, w * .45, h * 4 / 7, B);
+    for (let r = 2; r < h * 4 / 7 - 1; r += 4) for (let q = 2 + (r / 4 & 1) * 2; q < w * .45 - 1; q += 4) rect(X + q, Y + r, 1, 1, Wh);
+  }
+  else if (k === 'gb') union(w, h);
+  else if (k === 'au') {
+    rect(X, Y, w, h, B); union(w / 2, h / 2);
+    [[12, 25], [37, 4], [33, 13], [44, 12], [37, 25]].forEach(([a, b], i) => disc(X + a * w / 48, Y + b * h / 32, i ? 1.2 : 2.2, Wh));
+  }
+  else if (k === 'br') {
+    rect(X, Y, w, h, G);
+    x.fillStyle = Ye; x.beginPath(); x.moveTo(X + 2, Y + h / 2); x.lineTo(X + w / 2, Y + 1); x.lineTo(X + w - 2, Y + h / 2); x.lineTo(X + w / 2, Y + h - 1); x.fill();
+    disc(X + w / 2, Y + h / 2, h / 5, B);
+  }
+  x.restore();
+}
+function logbook() {
+  backdrop(); statusbar();
+  zoneLine('LOGBOOK', C.p);
+  const list = [...log].slice(-5).reverse();
+  list.forEach((c, i) => {
+    const Y = 46 + i * 48, k = flagOf(c.id);
+    deep(3, Y, 232, 44, 8, [1, 0, 1, 0], C.d, 1, C.pn);
+    T(c.cs || c.id, 14, Y + 8, 14, C.w, 'left', 170);
+    T(c.name || 'NOT IN DATABASE', 14, Y + 28, 7, C.d, 'left', 170);
+    if (k) flag(k, 196, Y + 13, 30, 20);
+  });
+  softkeys('OK', 'BACK');
+}
+
 /* ---------- the Incoming RX window (dual watch and the Command Center) ---------- */
 function rxPopup(t) {
   const c = st.call, ch = CH[st.ch[c.side === 'A' ? 0 : 1]];
@@ -537,14 +609,16 @@ function rxPopup(t) {
   // header
   box(X + 3, Y + 3, w - 6, 20, 11, [1, 1, 0, 0], mix(C.bg, C.rx, .2));
   hatch(X + 4, Y + 4, w - 8, 18, mix(C.bg, C.rx, .28), 6);
-  chev(X + 9, Y + 9, 8, 2, C.rx);
-  const hw = T('INCOMING RX', X + 22, Y + 9, 8, C.w, 'left', 120);
+  const fk = flagOf(c.id), state = stateOf(c.id);
+  chev(X + 9, Y + 9, 8, 2, c.isNew ? C.a : C.rx);
+  const hw = T(c.isNew ? 'NEW COUNTRY! #' + c.isNew : 'INCOMING RX', X + 22, Y + 9, 8, c.isNew ? C.a : C.w, 'left', 130);
   T('// ' + c.side + ' [' + ch.mode + ']', X + 26 + hw, Y + 10, 6, C.rx, 'left', 80);
   T(st.held ? '[HELD]' : '[RX]', X + w - 8, Y + 10, 7, st.held ? C.a : C.rx, 'right');
   // the station: call sign across the top; name and DMR ID on the left, the S-meter at the right
   box(X + 10, Y + 30, w - 20, 104, 6, [0, 0, 0, 0], mix(C.bg, C.rx, .08), mix(C.rx, C.bg, .4));
   brackets(X + 14, Y + 34, w - 28, 96, 6, C.rx, 1.2);
-  T(c.cs || c.id, X + 20, Y + 40, 26, C.rx, 'left', w - 40);
+  T(c.cs || c.id, X + 20, Y + 40, 26, C.rx, 'left', fk ? w - 92 : w - 40);
+  if (fk) flag(fk, X + w - 62, Y + 39, 42, 28);
   const lw = w - 108;
   if (c.cs) T(c.name, X + 20, Y + 76, 12, C.w, 'left', lw); else T('NOT IN DATABASE', X + 20, Y + 78, 7, C.d, 'left', lw);
   T('ID ' + c.id, X + 20, Y + 98, 8, C.p, 'left', lw);
@@ -554,7 +628,8 @@ function rxPopup(t) {
   T(sunit(d), cx, cy - 9, 10, C.w, 'center', 36); T(d + ' DBM', cx, cy + 4, 5, C.d, 'center', 36);
   T('SIGNAL', cx, cy + 25, 5, C.d, 'center');
   // the location, across the whole window
-  chev(X + 14, Y + 146, 7, 2, C.a); T('LOCATION', X + 28, Y + 145, 7, C.a, 'left', 120);
+  chev(X + 14, Y + 146, 7, 2, C.a); T(fk ? CNAME[fk] : 'LOCATION', X + 28, Y + 145, 7, C.a, 'left', 120);
+  if (state) T(state, X + w - 14, Y + 145, 7, C.w, 'right', 80);
   if (c.loc) T2(c.loc, X + 14, Y + 160, 14, C.w, w - 28, 19);
   else T('NOT KNOWN', X + 14, Y + 162, 9, C.k, 'left', w - 28);
   for (let i = X + 14; i < X + w - 14; i += 4) rect(i, Y + 206, 2, 1, mix(C.rx, C.bg, .5));
@@ -902,7 +977,8 @@ function sPane(i, Y, h) {
 function sPopup(t) {
   const c = st.call, ch = CH[st.ch[c.side === 'A' ? 0 : 1]];
   deep(1, 16, 158, 98, 8, [1, 1, 1, 1], C.rx, 1.6, mix(C.bg, C.rx, .12));
-  chev(5, 20, 6, 2, C.rx); T('INCOMING RX', 17, 19, 6, C.rx, 'left', 90);
+  const fk = flagOf(c.id);
+  chev(5, 20, 6, 2, C.rx); T(c.isNew ? 'NEW FLAG #' + c.isNew : 'INCOMING RX', 17, 19, 6, c.isNew ? C.a : C.rx, 'left', 90);
   tag(144, 18, 12, 9, c.side, C.rx, null, C.bg);
   if (st.held) tag(112, 18, 28, 9, 'HELD', C.a, null, C.bg);
   T(c.cs || c.id, 5, 30, 14, C.rx, 'left', 112);
@@ -911,7 +987,8 @@ function sPopup(t) {
   const d = c.rssi + Math.round(Math.sin(t / 220) * 2);
   ring(138, 52, 14, 4, 16, Math.round(lvl(d) * 16 / 20), C.rx); T(sunit(d).replace(/\+.*/, '+'), 138, 48, 6, C.w, 'center', 22);
   ln([[5, 69.5], [155, 69.5]], C.k);
-  chev(5, 74, 5, 2, C.a); T('LOCATION', 16, 73, 6, C.a);
+  chev(5, 74, 5, 2, C.a); T(stateOf(c.id) || (fk ? CNAME[fk] : 'LOCATION'), 16, 73, 6, C.a, 'left', fk ? 116 : 140);
+  if (fk) flag(fk, 139, 72, 16, 11);
   if (c.loc) T2(c.loc, 5, 82, bub() ? 7 : 9, C.w, 150, bub() ? 10 : 11); else T('NOT KNOWN', 5, 84, 7, C.k, 'left', 150);
   T(ch.tg ? 'TG ' + ch.tg + ' ' + (ch.tgn || '') : ch.f, 155, 104, 6, C.w, 'right', 150);
   sKeys(st.held ? 'FREE' : 'HOLD', 'CLOSE');
@@ -1136,7 +1213,7 @@ function sbQuick() {
 }
 
 /* ---------- frame ---------- */
-const SCR = { cmd, radio: t => bub() ? (st.dual ? bDual(t) : bSingle(t)) : st.dual ? dual(t) : single(t),
+const SCR = { cmd, logbook: t => { if (bub()) go('radio'); else logbook(); }, radio: t => bub() ? (st.dual ? bDual(t) : bSingle(t)) : st.dual ? dual(t) : single(t),
   menu: t => bub() ? bMenu() : menu(), satsel, sattrack, scope, rpt, quick: t => bub() ? bQuick(t) : quick(t) };
 function frame(t) {
   if (small()) {
@@ -1152,7 +1229,16 @@ function frame(t) {
 /* ---------- input ---------- */
 function flash(s) { st.toast = s; st.toastT = now + 1300; }
 function go(s) { st.prev = st.scr; st.scr = s; }
-function startCall(side) { st.call = {...CALLERS[side === 'A' ? 0 : 1], side, t0: now}; st.held = false; if (st.scr !== 'radio' && st.scr !== 'cmd') go('radio'); }
+function startCall(side, who) {
+  const c = who || CALLERS[side === 'A' ? 0 : 1], k = flagOf(c.id);
+  st.call = {...c, side, t0: now}; st.held = false;
+  if (st.scr !== 'radio' && st.scr !== 'cmd') go('radio');
+  log.push(c);
+  if (k && !heard.has(k)) {	// the first from this country: the window says so, or a short note
+    heard.add(k); st.call.isNew = heard.size;
+    if (!popupShown()) flash('NEW: ' + CNAME[k]);
+  }
+}
 function endCall() { if (st.call) { st.last = {...st.call, end: now}; st.call = null; st.held = false; } }
 function popupShown() { return st.call && st.scr === 'radio' && st.dual; }	// dual watch only, as the radio
 function press(k) {
@@ -1183,7 +1269,9 @@ function press(k) {
     if (k === 'up') st.menu = (st.menu + MENU.length - 1) % MENU.length;
     else if (k === 'down') st.menu = (st.menu + 1) % MENU.length;
     else if (k === 'back') go('radio');
-    else if (k === 'menu') { const m = MENU[st.menu]; if (m.go) go(m.go); else flash('NOT IN PREVIEW'); }
+    else if (k === 'menu') { const m = MENU[st.menu]; if (m.go && !(m.go === 'logbook' && (small() || bub()))) go(m.go); else flash('NOT IN PREVIEW'); }
+  } else if (n === 'logbook') {
+    if (k === 'back') go('menu');
   } else if (n === 'satsel') {
     if (k === 'up') st.sat = (st.sat + SATS.length - 1) % SATS.length;
     else if (k === 'down') st.sat = (st.sat + 1) % SATS.length;
@@ -1235,7 +1323,7 @@ addEventListener('keyup', e => { if (e.key === ' ') ptt(false); });
 
 const JUMPS = [['Dual watch', () => { st.dual = true; go('radio'); }], ['Single watch', () => { st.dual = false; go('radio'); }], ['Command Center', () => go('cmd')],
   ['Main menu', () => go('menu')], ['Sat select', () => go('satsel')], ['Sat track', () => go('sattrack')], ['Band scope', () => go('scope')],
-  ['Nearby RPT', () => go('rpt')], ['Quick HUD', () => go('quick')]];
+  ['Nearby RPT', () => go('rpt')], ['Quick HUD', () => go('quick')], ['Logbook flags', () => { if (radio !== 'dm32') setRadio('dm32'); if (bub()) { sel.value = 0; setStyle(0); } go('logbook'); }]];
 const sel = document.getElementById('style');
 STYLES.forEach((n, i) => { const o = document.createElement('option'); o.value = i; o.textContent = !i ? 'HUD (default)' : i <= 17 ? 'Bubble: ' + n : n; sel.appendChild(o); });
 { let saved = 0; try { saved = +localStorage.getItem('capsule-plus-emu-style') || 0; } catch {} { const q = new URLSearchParams(location.search).get('style'); if (q !== null) saved = +q; } if (!(saved >= 0 && saved < STYLES.length)) saved = 0; sel.value = saved; setStyle(saved); }
@@ -1256,6 +1344,7 @@ const jump = document.getElementById('jump');
 JUMPS.forEach(([n, f]) => { const b = document.createElement('button'); b.className = 'btn'; b.textContent = n; b.addEventListener('click', f); jump.appendChild(b); });
 document.getElementById('dCallA').addEventListener('click', () => startCall('A'));
 document.getElementById('dCallB').addEventListener('click', () => startCall('B'));
+document.getElementById('dCallDx').addEventListener('click', () => startCall(st.side, DX[nDx++ % DX.length]));
 document.getElementById('dEnd').addEventListener('click', endCall);
 document.getElementById('dPass').addEventListener('click', () => { passT0 = now - (PASS - 40) * 1000; st.sat = 0; go('sattrack'); });
 document.getElementById('dPass2').addEventListener('click', () => { passT0 = now - (PASS - 372) * 1000; st.sat = 0; go('sattrack'); });
