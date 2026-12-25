@@ -73,7 +73,7 @@ dt{font-family:Michroma,sans-serif;font-size:11px;color:var(--acc);padding-top:3
 </div>
 <div class="card">
 <h2>Visual style</h2>
-<label class="note" for="style" style="display:block;margin:0 0 8px">Settings &gt; Display &gt; Visual style on the radio: the HUD, or Capsule's Bubble look in one of 17 color schemes.</label>
+<label class="note" for="style" style="display:block;margin:0 0 8px">Settings &gt; Display &gt; Visual style on the radio: the HUD in a choice of colors, or Capsule's Bubble look in one of 17 color schemes.</label>
 <select id="style" class="btn" style="width:100%"></select>
 </div>
 <div class="card">
@@ -114,7 +114,7 @@ const C0 = {...C};	// the HUD's colors
 // own palettes (bubble_ui.inc cu_pal). sel_line / box_line '#000000': none
 const STYLES = ['HUD', 'Charcoal', 'Tan', 'Olive', 'Navy', 'Dark', 'Purple', 'Blue', 'Gray', 'Green', 'Light Blue',
   'Red White Blue', 'Oklahoma', 'Matrix', 'Redline', 'Mono', 'Drive Night', 'Drive Day',
-  'HUD Amber', 'HUD Night Vision', 'HUD Red Alert', 'HUD Ice', 'HUD Violet'];
+  'HUD Amber', 'HUD Night Vision', 'HUD Red Alert', 'HUD Ice', 'HUD Violet', 'HUD Olive', 'HUD Bright Green', 'HUD Tan', 'HUD Drive Night', 'HUD Camo', 'HUD Desert Camo'];
 // the HUD in other colours (18..22, after the Bubble schemes): the firmware's hud_palette sets
 const HPAL = {
 18:{bg:'#100a02',pn:'#241606',p:'#ffaa28',b:'#ffd68c',d:'#be8232',k:'#5a3810',w:'#fff0d7',a:'#29d8ec',ad:'#08303a',rx:'#4cff8a',rxd:'#0e3422',tx:'#ff4d5e',ok:'#4cff8a',gr:'#1e1406'},
@@ -122,6 +122,12 @@ const HPAL = {
 20:{bg:'#0e0203',pn:'#220608',p:'#ff3c3c',b:'#ff968c',d:'#b43c3c',k:'#501214',w:'#ffdcd7',a:'#ff6e3c',ad:'#3a1408',rx:'#ffd23c',rxd:'#3a2e08',tx:'#ffffff',ok:'#ffd23c',gr:'#1c0608'},
 21:{bg:'#060a10',pn:'#121a26',p:'#c8e6ff',b:'#f0faff',d:'#82a0be',k:'#32465f',w:'#ffffff',a:'#78c8ff',ad:'#102a40',rx:'#4cff8a',rxd:'#0e3422',tx:'#ff4d5e',ok:'#4cff8a',gr:'#101824'},
 22:{bg:'#0c0414',pn:'#1e0a30',p:'#c86eff',b:'#ebbeff',d:'#965abe',k:'#461c64',w:'#faebff',a:'#ff50be',ad:'#3a0a2c',rx:'#4cff8a',rxd:'#0e3422',tx:'#ff4d5e',ok:'#4cff8a',gr:'#1a0a28'},
+23:{bg:'#222a10',pn:'#3a451c',p:'#d2be8c',b:'#f0e1b4',d:'#aca478',k:'#66703a',w:'#f8f2dc',a:'#e1c382',ad:'#4c4420',rx:'#8cff6e',rxd:'#2c4a18',tx:'#ff5a46',ok:'#8cff6e',gr:'#2c3416'},
+24:{bg:'#031005',pn:'#0a3e12',p:'#3cf04c',b:'#b4ffb4',d:'#8cd896',k:'#1f7a2a',w:'#ffffff',a:'#fff23c',ad:'#343c08',rx:'#9df6ff',rxd:'#0a3440',tx:'#ff6a5a',ok:'#9df6ff',gr:'#07200a'},
+25:{bg:'#000000',pn:'#1c1912',p:'#c9bf9f',b:'#efe7cc',d:'#968e74',k:'#4a4434',w:'#f6f1df',a:'#e6d3a0',ad:'#3a3220',rx:'#4cff8a',rxd:'#0e3422',tx:'#ff4d5e',ok:'#4cff8a',gr:'#121009'},
+26:{bg:'#000000',pn:'#26262a',p:'#c8c8d0',b:'#ffffff',d:'#9898a0',k:'#4e4e54',w:'#ffffff',a:'#0a84ff',ad:'#06284c',rx:'#30d158',rxd:'#0c3418',tx:'#ff453a',ok:'#30d158',gr:'#101014'},
+27:{bg:'#262a18',pn:'#2a2e1a',p:'#d2be8c',b:'#f0e1b4',d:'#b4ac84',k:'#66643a',w:'#f8f2dc',a:'#f0a83c',ad:'#4a3410',rx:'#8cff6e',rxd:'#1e3414',tx:'#ff5a46',ok:'#8cff6e',gr:'#262a18'},
+28:{bg:'#c4aa7a',pn:'#cbb284',p:'#3a2a14',b:'#140c02',d:'#4a3a20',k:'#8a7248',w:'#140c02',a:'#8c2c00',ad:'#d9a066',rx:'#05501a',rxd:'#a8b878',tx:'#9a0c0c',ok:'#05501a',gr:'#c4aa7a'},
 };
 const BPAL = {
 1:{bg:'#000000',box:'#3a3a39',tan:'#c9bf9f',ink:'#23231f',dim:'#a39d88',line:'#69665a',sel:'#c9bf9f',edit:'#e8a028',heard:'#c9bf9f',tag:'#000000',tag_line:'#c9bf9f',tag_ink:'#c9bf9f',rx:'#22a322',rxink:'#23231f',tx:'#ff2a1f',sel_line:'#000000',box_line:'#000000',drive:0},
@@ -238,13 +244,32 @@ function deep(X, Y, w, h, c, cut, line, lw = 1, fill) {
   path(X + 1, Y + 2, w, h - 1, c, cut); x.fillStyle = mix(line || fill, '#000000', .6); x.fill();
   path(X, Y, w, h - 2, c, cut);
   const g = x.createLinearGradient(0, Y, 0, Y + h);
-  g.addColorStop(0, mix(fill, line || C.p, .25)); g.addColorStop(.15, mix(fill, line || C.p, .08)); g.addColorStop(.55, fill); g.addColorStop(1, mix(fill, '#000000', .5));
+  g.addColorStop(0, mix(fill, line || C.p, .25)); g.addColorStop(.15, mix(fill, line || C.p, .08)); g.addColorStop(.55, fill); g.addColorStop(1, mix(fill, '#000000', style === 28 ? .12 : .5));
   x.fillStyle = g; x.fill();
+  if (style >= 27) { x.save(); path(X, Y, w, h - 2, c, cut); x.clip(); camo(.55); x.restore(); }
   path(X + 2.5, Y + 2.5, w - 5, h - 7, Math.max(1, c - 2), cut); x.strokeStyle = 'rgba(0,0,0,.4)'; x.lineWidth = 1; x.stroke();
   if (line) {
     path(X + .5, Y + .5, w - 1, h - 3, c, cut); x.strokeStyle = line; x.lineWidth = lw; x.stroke();
     ln([[X + (cut[0] ? c : 0) + 2, Y + 1.5], [X + w - (cut[1] ? c : 0) - 2, Y + 1.5]], mix(line, '#ffffff', .5), 1);
   }
+}
+// digital camo, fixed to the screen: dark green, brown and khaki blocks, clumped
+const CAMO = (() => {
+  let n = 12345; const rnd = () => (n = (n * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const out = [];
+  [['#10140a', 34], ['#553c20', 26], ['#68663a', 22]].forEach(([col, count], ci) => {
+    for (let k = 0; k < count; k++) {
+      let cx = Math.floor(rnd() * 40), cy = Math.floor(rnd() * 53);
+      for (let r = 0; r < 4; r++) { const len = 2 + Math.floor(rnd() * 5); out.push([cx * 6, (cy + r) * 6, len * 6, 6, col, ci]); cx += Math.floor(rnd() * 5) - 2; }
+    }
+  });
+  return out;
+})();
+const DESERT = ['#96703e', '#e6d2a4', '#a89468'];
+function camo(alpha) {
+  x.save(); x.globalAlpha = alpha;
+  CAMO.forEach(([X, Y, w, h, c, i]) => rect(X, Y, w, h, style === 28 ? DESERT[i] : c));
+  x.restore();
 }
 function rect(X, Y, w, h, col) { x.fillStyle = col; x.fillRect(X, Y, w, h); }
 function ln(pts, col, lw = 1) { x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.strokeStyle = col; x.lineWidth = lw; x.stroke(); }
@@ -320,6 +345,7 @@ function icon(k, X, Y, col) {
 function backdrop() {
   if (bub()) { rect(0, 0, W, H, C.bg); return; }
   rect(0, 0, W, H, C.bg);
+  if (style >= 27) { camo(1); return; }
   for (let i = 0; i < W; i += 20) rect(i, 0, 1, H, C.gr);
   for (let j = 0; j < H; j += 20) rect(0, j, W, 1, C.gr);
 }
@@ -714,8 +740,8 @@ function sattrack(t) {
   if (inPass) { arc(sx, sy, 5, 0, 360, losCol(left), 1.4); rect(sx - 2, sy - 2, 4, 4, C.w); }
   // the countdown to loss of signal, large in the middle of the globe
   box(cx - 34, cy - 14, 68, 30, 5, [1, 0, 1, 0], 'rgba(6,20,34,.78)', inPass ? losCol(left) : C.d);
-  T(inPass ? mmss(left) : 'LOS', cx, cy - 10, 13, inPass ? losCol(left) : C.d, 'center', 62);
-  T(inPass ? 'TO LOS' : 'PASS OVER', cx, cy + 6, 6, C.d, 'center', 62);
+  T(inPass ? mmss(left) : 'LOS', cx, cy - 10, 13, style === 28 ? '#ffe6b0' : inPass ? losCol(left) : C.d, 'center', 62);
+  T(inPass ? 'TO LOS' : 'PASS OVER', cx, cy + 6, 6, style === 28 ? '#ffe6b0' : C.d, 'center', 62);
   deep(176, 92, 58, 18, 5, [0, 1, 0, 1], C.d); T('EL ' + Math.round(10 + Math.sin(u * Math.PI) * 52) + '', 205, 97, 7, C.w, 'center');
   deep(6, 196, 58, 18, 5, [1, 0, 1, 0], C.d); T('AZ ' + Math.round(213 + u * 40) + '', 35, 201, 7, C.w, 'center');
   deep(170, 196, 64, 18, 5, [0, 1, 0, 1], C.a); T('DOP ' + (2.3 - u * 4.6 >= 0 ? '+' : '') + (2.3 - u * 4.6).toFixed(1) + 'K', 202, 201, 7, C.a, 'center', 58);
