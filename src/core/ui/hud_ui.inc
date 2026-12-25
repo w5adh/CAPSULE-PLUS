@@ -29,6 +29,10 @@ static struct {
 	color_t rxd;						// a dark green: the band scope's filled trace
 } hc;
 
+// The camo looks: blocks of dark (hc.deep), light (hc.band) and this third colour over the screen and the panels
+static bool hu_camo_on;
+static color_t hu_camo_mid;
+
 // Capsule+'s behaviour (Home's keys, the Incoming RX window, the Command Center): on a colour screen of this size,
 // whichever look is chosen
 // The small screens (the MD-380 and MD-UV380's 160 x 128): the same interface, cut down (hud_small.inc)
@@ -74,6 +78,8 @@ static void hud_reserve(void)
 				 hc.bright, hc.black, hc.wall };
 	for (unsigned i = 0; i < sizeof keep / sizeof keep[0]; i++)
 		gfx_reserve(keep[i]);
+	if (hu_camo_on)
+		gfx_reserve(hu_camo_mid);
 }
 
 static void hud_palette(void)
@@ -82,7 +88,7 @@ static void hud_palette(void)
 	if (!hud_drawn())
 		return;
 	// bg, panel, band, deep, wall, wall_dim, prim, bright, dim, line, white, rx, tx, amber (the selection), rxd
-	static const uint8_t pal[6][15][3] = {
+	static const uint8_t pal[12][15][3] = {
 		{ { 5, 14, 26 }, { 10, 30, 50 }, { 18, 50, 76 }, { 7, 22, 38 }, { 14, 96, 110 }, { 3, 8, 16 }, { 41, 216, 236 },
 		  { 125, 243, 255 }, { 74, 158, 178 }, { 22, 70, 90 }, { 232, 252, 255 }, { 76, 255, 138 }, { 255, 77, 94 },
 		  { 255, 164, 28 }, { 14, 52, 34 } },
@@ -106,18 +112,44 @@ static void hud_palette(void)
 		{ { 12, 4, 20 }, { 30, 10, 48 }, { 50, 18, 78 }, { 20, 7, 34 }, { 110, 40, 160 }, { 6, 2, 10 }, { 200, 110, 255 },
 		  { 235, 190, 255 }, { 150, 90, 190 }, { 70, 28, 100 }, { 250, 235, 255 }, { 76, 255, 138 }, { 255, 77, 94 },
 		  { 255, 80, 190 }, { 14, 52, 34 } },
+		// Olive: olive drab with tan, to match that body colour
+		{ { 34, 42, 16 }, { 58, 69, 28 }, { 76, 88, 38 }, { 44, 54, 22 }, { 102, 112, 58 }, { 16, 20, 8 }, { 210, 190, 140 },
+		  { 240, 225, 180 }, { 172, 164, 120 }, { 102, 112, 58 }, { 248, 242, 220 }, { 140, 255, 110 }, { 255, 90, 70 },
+		  { 225, 195, 130 }, { 44, 74, 24 } },
+		// Bright Green: bright green edges on near black, yellow selection; a call ice blue to stand out from the green
+		{ { 3, 16, 5 }, { 10, 62, 18 }, { 18, 88, 30 }, { 7, 32, 10 }, { 31, 122, 42 }, { 1, 6, 2 }, { 60, 240, 76 },
+		  { 180, 255, 180 }, { 140, 216, 150 }, { 31, 122, 42 }, { 255, 255, 255 }, { 157, 246, 255 }, { 255, 106, 90 },
+		  { 255, 242, 60 }, { 10, 52, 64 } },
+		// Tan: tan on black
+		{ { 0, 0, 0 }, { 28, 25, 18 }, { 52, 46, 32 }, { 18, 16, 9 }, { 110, 100, 72 }, { 6, 5, 3 }, { 201, 191, 159 },
+		  { 239, 231, 204 }, { 150, 142, 116 }, { 74, 68, 52 }, { 246, 241, 223 }, { 76, 255, 138 }, { 255, 77, 94 },
+		  { 230, 211, 160 }, { 14, 52, 34 } },
+		// Drive Night: the Drive Night scheme's charcoal, white and blue
+		{ { 0, 0, 0 }, { 38, 38, 42 }, { 58, 58, 64 }, { 16, 16, 20 }, { 96, 96, 104 }, { 8, 8, 10 }, { 200, 200, 208 },
+		  { 255, 255, 255 }, { 152, 152, 160 }, { 78, 78, 84 }, { 255, 255, 255 }, { 48, 209, 88 }, { 255, 69, 58 },
+		  { 10, 132, 255 }, { 12, 52, 24 } },
+		// Camo: woodland blocks, tan edges, orange selection
+		{ { 38, 42, 24 }, { 42, 46, 26 }, { 72, 72, 40 }, { 18, 22, 10 }, { 104, 100, 62 }, { 0, 0, 0 }, { 210, 190, 140 },
+		  { 240, 225, 180 }, { 180, 172, 132 }, { 104, 100, 62 }, { 248, 242, 220 }, { 140, 255, 110 }, { 255, 90, 70 },
+		  { 240, 168, 60 }, { 30, 52, 20 } },
+		// Desert Camo: a light look, sand with dark lettering and a burnt orange selection
+		{ { 196, 170, 122 }, { 203, 178, 132 }, { 226, 206, 160 }, { 170, 144, 98 }, { 110, 88, 52 }, { 80, 64, 40 },
+		  { 58, 42, 20 }, { 20, 12, 2 }, { 52, 38, 16 }, { 124, 100, 62 }, { 20, 12, 2 }, { 5, 80, 26 }, { 154, 12, 12 },
+		  { 140, 44, 0 }, { 168, 184, 120 } },
 	};
 #if CONFIG_UI_BUBBLE
 	unsigned st = ui_visual_style();	// the style setting comes with the Visual style list
 #else
 	unsigned st = UI_STYLE_HUD;
 #endif
-	unsigned k = st >= UI_STYLE_HUD_AMBER && st <= UI_STYLE_HUD_VIOLET ? st - UI_STYLE_HUD_AMBER + 1 : 0;
+	unsigned k = st >= UI_STYLE_HUD_AMBER && st <= UI_STYLE_HUD_DESERT ? st - UI_STYLE_HUD_AMBER + 1 : 0;
 	static color_t *const dst[15] = { &hc.bg, &hc.panel, &hc.band, &hc.deep, &hc.wall, &hc.wall_dim, &hc.prim, &hc.bright, &hc.dim,
 			     &hc.line, &hc.white, &hc.rx, &hc.tx, &hc.amber, &hc.rxd };
 	for (int i = 0; i < 15; i++)
 		*dst[i] = RGB565(pal[k][i][0], pal[k][i][1], pal[k][i][2]);
 	hc.black = RGB565(0, 0, 0);
+	hu_camo_on = st == UI_STYLE_HUD_CAMO || st == UI_STYLE_HUD_DESERT;
+	hu_camo_mid = st == UI_STYLE_HUD_DESERT ? RGB565(160, 124, 78) : RGB565(72, 50, 26);
 	hc.ink = hc.bg;
 	// the stock screens this interface falls back to, in the same colors
 	ui_col.bg = hc.bg;
@@ -344,6 +376,43 @@ static void hu_rows(int x, int y, int w, int h, int c, unsigned cut, int r0, int
 	}
 }
 
+// The camo blocks, the same on every frame (from a fixed seed, nothing stored), clipped to a w x h shape at x, y
+// with its cut corners
+static void hu_camo(int x, int y, int w, int h, int c, unsigned cut)
+{
+	static const uint8_t count[3] = { 34, 26, 22 };
+	const color_t col[3] = { hc.deep, hu_camo_mid, hc.band };
+	uint32_t n = 12345u;
+#define CAMO_RND(m)	((int)((((n = n * 1103515245u + 12345u) & 0x7FFFFFFFu) >> 16) % (uint32_t)(m)))
+	for (int k = 0; k < 3; k++)
+		for (int i = 0; i < count[k]; i++) {
+			int cx = CAMO_RND(40), cy = CAMO_RND(53);
+			for (int row = 0; row < 4; row++) {
+				int len = 2 + CAMO_RND(5), bx = cx * 6, by = (cy + row) * 6;
+				cx += CAMO_RND(5) - 2;
+				if (by + 6 <= y || by >= y + h || bx + len * 6 <= x || bx >= x + w)
+					continue;
+				for (int yy = by < y ? y : by; yy < by + 6 && yy < y + h; yy++) {
+					int l, rt;
+					hu_cut_at(h, c, cut, yy - y, &l, &rt);
+					int x0 = bx > x + l ? bx : x + l;
+					int x1 = bx + len * 6 < x + w - rt ? bx + len * 6 : x + w - rt;
+					if (x1 > x0)
+						gfx_fill(x0, yy, x1 - x0, 1, col[k]);
+				}
+			}
+		}
+#undef CAMO_RND
+}
+
+// The screen's background
+static void hud_clear(void)
+{
+	gfx_clear(hc.bg);
+	if (hu_camo_on)
+		hu_camo(0, 0, gfx_width(), gfx_height(), 0, 0);
+}
+
 static void hu_fill(int x, int y, int w, int h, int c, unsigned cut, color_t col)
 {
 	hu_rows(x, y, w, h, c, cut, 0, h, col);
@@ -384,6 +453,10 @@ static void hu_panel(int x, int y, int w, int h, int c, unsigned cut, color_t fa
 	hu_rows(x, y, w, h, c, cut, 0, band, sel ? hc.bright : hc.band);
 	hu_rows(x, y, w, h, c, cut, band, low, face);
 	hu_rows(x, y, w, h, c, cut, low, h, sel ? face : hc.deep);
+	if (hu_camo_on && !sel) {	// one flat face under the blocks: the lit and shaded bands are camo colours
+		hu_rows(x, y, w, h, c, cut, 0, h, face);
+		hu_camo(x, y, w, h, c, cut);
+	}
 	if (!sel && w > 12 && h > 12)
 		hu_edge(x + 3, y + 3, w - 6, h - 6, c > 3 ? c - 3 : 1, cut, hc.line);
 	for (int k = 0; k < lw; k++)
@@ -999,7 +1072,7 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 	bool rxing = v->state == RS_RX || (v->monitor && analog);
 	bool busy = tx || live;
 
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 
 	// ---- the top window
@@ -1284,7 +1357,7 @@ static void hud_home_dual(const radio_view_t *v, const ui_state_t *s)
 {
 	int top = HUD_BODY_Y + 2, bot = HUD_BAR_Y - 2;
 	int ph = (bot - top) / 2;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	hud_dual_pane(v, s, 0, top, ph);
 	hud_dual_pane(v, s, 1, top + ph, ph);
@@ -1484,7 +1557,7 @@ static void hud_scope_draw(void)
 	int x0 = HUD_PAD, bw = w - 2 * HUD_PAD, y = HUD_BODY_Y;
 	static char t1[24], t2[24];
 	sbuf_t b;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 
 	// the title band: BAND SCOPE // FFT, the span on the right
@@ -1732,7 +1805,7 @@ static void hud_satsel_draw(void)
 			ui_svc_satellite_scan(true);
 		}
 	}
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	sb_init(&b, t1, sizeof t1);
 	if (n) {
@@ -2106,7 +2179,7 @@ static void hud_sattrack_draw(void)
 	}
 	bool tuned = hst.mode == HST_TUNE && sv.tracking.tracking;
 	bool up = sv.valid && sv.visible_now;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 
 	// the title band: the satellite, and the countdown to LOS (or to AOS)
@@ -2417,7 +2490,7 @@ int ui_hud_page_begin(const char *title, const char *right)
 	if (!hud_active() || gfx_width() < 150)
 		return -1;
 	hud_upper(hp_s, sizeof hp_s, title);
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(ui_view(), &ui_st);
 	return hud_title(HUD_BODY_Y, hp_s, right, hc.amber) + (hud_small() ? 1 : 4);	// right: digits, as given
 }
@@ -2498,7 +2571,7 @@ static void hud_buddies_draw(void)
 	static char t1[32], t2[32];
 	sbuf_t b;
 	uint8_t n = hud_buddy_count();
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	sb_init(&b, t1, sizeof t1);
 	sb_u32(&b, n, 1);
@@ -3002,7 +3075,7 @@ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
 	int w = gfx_width();
 	int x0 = HUD_PAD, bw = w - 2 * HUD_PAD, half = bw / 2;
 	int y = HUD_BODY_Y + 2;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 
 	// the title band: ready (green) or scanning (amber)
@@ -3272,7 +3345,7 @@ static bool hud_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t
 		return false;
 	int w = gfx_width();
 	int top = HUD_BODY_Y + 2, bot = HUD_BAR_Y - 2;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	// the list's name in a title band (the main menu's too)
 	const char *title = l->name != NULL ? l->name : l->prefix;
@@ -3422,7 +3495,7 @@ static bool __attribute__((noinline)) hud_quick(const radio_view_t *v, const ui_
 	int w = gfx_width();
 	int x0 = HUD_PAD, bw = w - 2 * HUD_PAD;
 	int y = HUD_BODY_Y + 2, bot = HUD_BAR_Y - 2;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	y = hud_title(y - 2, "QUICK HUD", NULL, 0);
 	// Capsule+: the tiles in their number order, two to a row, the first row taller; a power tile shows its gauge
@@ -3497,7 +3570,7 @@ static bool hud_splash_draw(const char *board_name, const char *line1, const cha
 	if (hud_small())
 		return hsm_splash(board_name, line1, line2);
 	int w = gfx_width(), h = gfx_height(), cx = w / 2, cy = 98;
-	gfx_clear(hc.bg);
+	hud_clear();
 	// the boot line along the top, a ruler under it
 	hu_panel(HUD_PAD, 4, w - 2 * HUD_PAD, 22, 7, HU_TL | HU_BR, hc.panel, hc.prim, 1);
 	hu_chev(HUD_PAD + 7, 14, 9, hc.prim);

@@ -82,7 +82,7 @@ static __attribute__((noinline)) void hsm_dual(const radio_view_t *v, const ui_s
 {
 	int top = HUD_BODY_Y, bot = HUD_BAR_Y - 1;
 	int ph = (bot - top) / 2;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	hsm_pane(v, s, 0, top, ph - 1);
 	hsm_pane(v, s, 1, top + ph, ph - 1);
@@ -134,7 +134,7 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 		}
 	}
 	bool rxing = v->state == RS_RX || (v->monitor && analog);
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 
 	int x0 = HUD_PAD, ww = w - 2 * HUD_PAD, y0 = HUD_BODY_Y, wh = 72;
@@ -317,7 +317,7 @@ static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 static __attribute__((noinline)) void hsm_cmd(const radio_view_t *v, const ui_state_t *s)
 {
 	int w = gfx_width(), x0 = HUD_PAD, bw = w - 2 * HUD_PAD, half = bw / 2;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	int y = hud_title(HUD_BODY_Y, "COMMAND CENTER", NULL, 0);
 	static char buf[48], up[48], g1[24], g2[24], s1[24], s2[24];
@@ -388,7 +388,7 @@ static __attribute__((noinline)) bool hsm_list(const radio_view_t *v, const ui_s
 {
 	int w = gfx_width();
 	int top = HUD_BODY_Y, bot = HUD_BAR_Y - 1;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	const char *title = l->name != NULL ? l->name : l->prefix;
 	if ((title == NULL || !title[0]) && ui_frame()->scr == SCR_HUB)
@@ -463,7 +463,7 @@ static __attribute__((noinline)) bool hsm_quick(const radio_view_t *v, const ui_
 {
 	int w = gfx_width(), x0 = HUD_PAD, bw = w - 2 * HUD_PAD;
 	int y = HUD_BODY_Y, bot = HUD_BAR_Y - 1;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	int cw = (bw + 2) / 3, ch = (bot - y) / 3;
 	for (int i = 0; i < UI_QUICK_TILES; i++) {
@@ -495,7 +495,7 @@ static __attribute__((noinline)) bool hsm_quick(const radio_view_t *v, const ui_
 static __attribute__((noinline)) bool hsm_splash(const char *board_name, const char *line1, const char *line2)
 {
 	int w = gfx_width(), h = gfx_height();
-	gfx_clear(hc.bg);
+	hud_clear();
 	int cx = 33, cy = h / 2 - 6;
 	for (int y = -24; y <= 24; y++) {
 		int hw = 0;
@@ -548,7 +548,7 @@ static __attribute__((noinline)) void hsm_scope(const radio_view_t *v, const ui_
 	int w = gfx_width(), x0 = HUD_PAD, bw = w - 2 * HUD_PAD;
 	static char t1[24], t2[24];
 	sbuf_t b;
-	gfx_clear(hc.bg);
+	hud_clear();
 	hud_strip(v, s);
 	uint32_t span = hud_spans[hsc.span];
 	sb_init(&b, t1, sizeof t1);
