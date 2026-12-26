@@ -1335,6 +1335,77 @@ index 9166c85..c92824e 100644
 +precedence = "aggregate"
 +SPDX-FileCopyrightText = "2009-2026 David Rowe and the Codec 2 contributors"
 +SPDX-License-Identifier = "LGPL-2.1-only"
+diff --git a/boards/dm1701/board.mk b/boards/dm1701/board.mk
+index b37b0ce..f9a014f 100644
+--- a/boards/dm1701/board.mk
++++ b/boards/dm1701/board.mk
+@@ -16,3 +16,5 @@ BOARD_HAL_MODULES := hal_i2c
+ MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=9600u -DGFX_MAX_ROWS=120u
+ # The lens hides the panel's last 8 rows (boards/uv380_family/display_uvf.c)
+ MCU_DEFS   += -DUVF_LCD_HIDDEN_ROWS=8
++# Capsule+: the TCP connections in main RAM; the CCM holds the task stacks and the radio core
++MCU_DEFS   += '-DTCP_CONNS_SECTION='
+diff --git a/boards/dm1701/config.mk b/boards/dm1701/config.mk
+index 100dde8..e5c126a 100644
+--- a/boards/dm1701/config.mk
++++ b/boards/dm1701/config.mk
+@@ -9,6 +9,28 @@ CONFIG_DISPLAY_INSET ?= 5
+ CONFIG_DISPLAY_INSET_TOP ?= 0
+ CONFIG_DISPLAY_INSET_BOTTOM ?= 0
+ # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
++# Capsule+: the same feature set as the DM-32UV image (boards/dm32/config.mk), English only for now: left out are
++# the single-frequency and split repeaters, over-the-air zone sharing, and the optional services on the network link
++CONFIG_LANG_ES ?= n
++CONFIG_SFR ?= n
++CONFIG_HOTSPOT_SPLIT ?= n
++CONFIG_ZONE_SHARE ?= n
++CONFIG_NET_HTTP ?= n
++CONFIG_NET_WEBCTL ?= n
++CONFIG_NET_RIGCTL ?= n
++CONFIG_NET_USRP ?= n
++CONFIG_NET_APRSIS ?= n
++CONFIG_SNMP ?= n
++# Capsule+: the Bubble look as a Visual style, in the small screens' layouts and Saira faces
++CONFIG_UI_BUBBLE ?= y
++# Capsule+: System Fusion, M17 and D-STAR (from Capsule) are DM-32UV only for now. They run on the radio's physical
++# layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
++CONFIG_YSF ?= n
++CONFIG_M17 ?= n
++CONFIG_DSTAR ?= n
++BOARD_NOT_WRITTEN += YSF	# receive on the HR_C5000's physical layer mode isn't written (as P25, NXDN)
++BOARD_NOT_WRITTEN += M17	# needs an air-framed mode
++BOARD_NOT_WRITTEN += DSTAR	# GMSK receive on the HR_C5000 isn't written
+ # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
+ CONFIG_APRS_IGATE ?= n
+ MAXIMAL_VARS := LTO=1
+@@ -33,3 +55,9 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
+ # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
+ BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
+ BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
++# Capsule+: Capsule's other extras stay off, as before
++CONFIG_AIR_AES ?= n
++CONFIG_DMR_CRC_DIAG ?= n
++CONFIG_SIG_TONES ?= n
++CONFIG_TALKAROUND ?= n
++CONFIG_GPS_UTM ?= n
+diff --git a/boards/dm1701/freertos_board.h b/boards/dm1701/freertos_board.h
+new file mode 100644
+index 0000000..ac70a9f
+--- /dev/null
++++ b/boards/dm1701/freertos_board.h
+@@ -0,0 +1,12 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Copyright (c) 2026 Capsule+ (W5ADH)
++// FreeRTOS settings this radio changes from platform/stm32f4/FreeRTOSConfig.h (read before its defaults).
++// Capsule+: the HUD and Bubble screens and Capsule's radio code run deeper than the defaults (make stack-check: the UI
++// 80 bytes short, start-up 144, the radio task 16), so those stacks grow, and the heap they come from with them
++#ifndef FREERTOS_BOARD_H
++#define FREERTOS_BOARD_H
++#define UI_TASK_STACK_WORDS	528
++#define START_TASK_STACK	688
++#define RADIO_TASK_STACK	784
++#define configTOTAL_HEAP_SIZE	(28 * 1024 + 512)
++#endif
 diff --git a/boards/dm32/board.c b/boards/dm32/board.c
 index 933b26d..4349037 100644
 --- a/boards/dm32/board.c
