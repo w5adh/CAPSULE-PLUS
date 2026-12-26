@@ -51,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [md380, mduv380]
+        board: [md380, mduv380, dm1701]	# dm1701: a test build, left out of releases
     steps:
       - uses: actions/checkout@v4
       - name: Build
