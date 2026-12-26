@@ -898,6 +898,12 @@ static void hud_age(char *out, size_t cap, uint32_t ms)
 extern bool dmr_iddb_lookup(uint32_t id, char *out, size_t len) __attribute__((weak));
 // Capsule+: System Fusion, D-STAR and M17 (from Capsule). The talk target (l1), the mode's own detail (l2) and the
 // call sign heard, with D-STAR's slow-data message in note. True while a call is being received
+static bool hud_air_mode(int mode)	// the digital modes hud_air_lines reads
+{
+	return mode == RADIO_MODE_YSF || mode == RADIO_MODE_DSTAR || mode == RADIO_MODE_M17 || mode == RADIO_MODE_P25 ||
+	       mode == RADIO_MODE_NXDN;
+}
+
 static __attribute__((unused)) void hud_trim_copy(char *dst, size_t cap, const char *src)	// a D-STAR call sign is padded with spaces
 {
 	str_copy(dst, cap, src);
@@ -912,6 +918,70 @@ static __attribute__((unused)) bool hud_air_lines(const radio_view_t *v, char *l
 	bool live = false;
 	(void)b, (void)l1, (void)n1, (void)l2, (void)n2, (void)call, (void)cn, (void)note, (void)nn;
 	switch (v->ch.mode) {
+#if CONFIG_P25 || CONFIG_NXDN
+	// P25 and NXDN: the caller is the name the radio has for them, else their ID; an encrypted call that isn't played
+	// says so where the name goes
+#if CONFIG_P25
+	case RADIO_MODE_P25:
+#endif
+#if CONFIG_NXDN
+	case RADIO_MODE_NXDN:
+#endif
+	{
+		uint32_t src = 0, dst = 0;
+		bool unit = false, locked = false;
+#if CONFIG_P25
+		if (v->ch.mode == RADIO_MODE_P25) {
+			live = v->state == RS_RX && (v->p25.flags & RADIO_P25_RX) != 0;
+			unit = (v->p25.flags & (live ? RADIO_P25_UNIT : RADIO_P25_TALK_UNIT)) != 0;
+			src = v->p25.src;
+			dst = live ? v->p25.dst : v->p25.talk;
+			locked = (v->p25.flags & RADIO_P25_ENC) && !(v->p25.flags & RADIO_P25_PLAYED);
+			sb_init(&b, l2, n2);
+			sb_str(&b, "NAC ");
+			sb_hex(&b, live ? v->p25.nac : v->p25.tx_nac, 3);
+		}
+#endif
+#if CONFIG_NXDN
+		if (v->ch.mode == RADIO_MODE_NXDN) {
+			live = v->state == RS_RX && (v->nxdn.flags & RADIO_NXDN_RX) != 0;
+			unit = (v->nxdn.flags & RADIO_NXDN_UNIT) != 0;
+			src = v->nxdn.src;
+			dst = v->nxdn.dst;
+			locked = (v->nxdn.flags & RADIO_NXDN_ENC) && !(v->nxdn.flags & RADIO_NXDN_PLAYED);
+			sb_init(&b, l2, n2);
+			sb_str(&b, "RAN ");
+			sb_u32(&b, live ? v->nxdn.ran : v->nxdn.tx_ran, 1);
+		}
+#endif
+		sb_init(&b, l1, n1);
+#if CONFIG_NXDN
+		if (v->ch.mode == RADIO_MODE_NXDN && !live)
+			sb_nxdn_talk(&b, v);
+		else
+#endif
+		{
+			sb_str(&b, unit ? "ID " : "TG ");
+			if (live && v->air_dst_name[0] && !ui_name_is_id(v->air_dst_name, dst, unit))
+				sb_str(&b, v->air_dst_name);
+			else
+				sb_u32(&b, dst, 1);
+		}
+		if (live) {
+			char loc[24];
+			if (v->air_src_name[0])
+				hud_split_caller(v->air_src_name, src, call, cn, note, nn, loc, sizeof loc);
+			else if (src != 0) {
+				sb_init(&b, call, cn);
+				sb_u32(&b, src, 1);
+			}
+			if (locked)
+				str_copy(note, nn, "ENCRYPTED");
+			live = call[0] != 0;
+		}
+		break;
+	}
+#endif
 #if CONFIG_YSF
 	case RADIO_MODE_YSF:
 		live = (v->ysf.flags & RADIO_YSF_RX) && v->ysf.src[0];
@@ -1055,7 +1125,7 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 					 sizeof call, name, sizeof name, loc, sizeof loc);
 	}
 #endif
-	if (v->ch.mode == RADIO_MODE_YSF || v->ch.mode == RADIO_MODE_DSTAR || v->ch.mode == RADIO_MODE_M17)
+	if (hud_air_mode(v->ch.mode))
 		live = hud_air_lines(v, l1, sizeof l1, l2, sizeof l2, call, sizeof call, name, sizeof name);
 	if (analog) {
 		sb_init(&b, l1, sizeof l1);
@@ -1133,13 +1203,18 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 #endif
 		hud_text(11, ix, ly, where, hc.rx, HL, iw / 2);
 #if CONFIG_DMR
-		sb_init(&b, opt, sizeof opt);
-		sb_str(&b, "ID ");
-		sb_u32(&b, v->dmr.call.src, 1);
-		hud_text(11, ix + iw, ly, opt, hc.dim, HR, iw / 2);
+		if (v->ch.mode == RADIO_MODE_DMR) {
+			sb_init(&b, opt, sizeof opt);
+			sb_str(&b, "ID ");
+			sb_u32(&b, v->dmr.call.src, 1);
+			hud_text(11, ix + iw, ly, opt, hc.dim, HR, iw / 2);
+		}
 #endif
 		// a caller the database doesn't have: the name and place from their talker alias (as the Incoming RX window)
-		hud_alias_fill(v->dmr.call.src, call, sizeof call, name, sizeof name, loc, sizeof loc);
+#if CONFIG_DMR
+		if (v->ch.mode == RADIO_MODE_DMR)
+			hud_alias_fill(v->dmr.call.src, call, sizeof call, name, sizeof name, loc, sizeof loc);
+#endif
 		hud_text(30, ix, ly + 20, call, hc.rx, HL, iw);
 		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
 		hud_text(18, ix, ly + 44, id_only ? "NOT IN DATABASE" : name, id_only ? hc.dim : hc.white, HL, iw);
@@ -1152,7 +1227,10 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 			hu_chev(ix, ly + 63, 6, hc.amber);
 			px = 11;
 		}
-		if (loc[0])
+		if (hud_air_mode(v->ch.mode)) {	// no location on these: who they called, and the NAC or RAN
+			hud_upper(hud_wb, sizeof hud_wb, l1);
+			hud_text(18, ix, ly + 66, hud_wb, hc.white, HL, iw);
+		} else if (loc[0])
 			hud_text2(14, ix + px, ly + 63, 15, loc, hc.white, iw - px);
 		else
 			hud_text(11, ix + px, ly + 63, fk >= 0 ? "NO LOCATION" : "LOCATION NOT KNOWN", hc.line, HL, iw - px);

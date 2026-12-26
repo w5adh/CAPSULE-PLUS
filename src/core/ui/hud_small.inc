@@ -117,7 +117,7 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 		}
 	}
 #endif
-	if (v->ch.mode == RADIO_MODE_YSF || v->ch.mode == RADIO_MODE_DSTAR || v->ch.mode == RADIO_MODE_M17) {
+	if (hud_air_mode(v->ch.mode)) {
 		char l2[16];
 		live = hud_air_lines(v, l1, sizeof l1, l2, sizeof l2, call, sizeof call, name, sizeof name);
 	}
@@ -179,7 +179,10 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 		} else if (loc[0]) {
 			hu_chev(ix, y0 + 50, 4, hc.amber);
 		}
-		if (loc[0])
+		if (hud_air_mode(v->ch.mode)) {	// no location on these: who they called
+			hud_upper(up, sizeof up, l1);
+			hud_text(9, ix, y0 + 50, up, hc.white, HL, iw);
+		} else if (loc[0])
 			hud_text(9, ix + px, y0 + 50, loc, hc.white, HL, iw - px);
 		else if (fk >= 0 && fk < (int)FL_FLAGS)
 			hud_text(9, ix + px, y0 + 50, fl_name(fk), hc.amber, HL, iw - px);

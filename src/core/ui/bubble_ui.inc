@@ -1187,74 +1187,16 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 		}
 	}
 #endif
-	// Capsule+: the other digital modes, with the same two lines and the caller large. An encrypted call that isn't
-	// played says so
-	bool locked = false;
-#if CONFIG_P25
-	if (v->ch.mode == RADIO_MODE_P25) {
-		rx = receiving && (v->p25.flags & RADIO_P25_RX) != 0;
-		bool unit = (v->p25.flags & (rx ? RADIO_P25_UNIT : RADIO_P25_TALK_UNIT)) != 0;
-		uint32_t dst = rx ? v->p25.dst : v->p25.talk;
-		sb_init(&b, l1, sizeof l1);
-		sb_str(&b, unit ? "ID " : "TG ");
-		if (rx && v->air_dst_name[0] && !ui_name_is_id(v->air_dst_name, dst, unit))
-			sb_str(&b, v->air_dst_name);
-		else
-			sb_u32(&b, dst, 1);
-		sb_init(&b, l2, sizeof l2);
-		sb_str(&b, "NAC ");
-		sb_hex(&b, rx ? v->p25.nac : v->p25.tx_nac, 3);
-		if (rx) {
-			locked = (v->p25.flags & RADIO_P25_ENC) && !(v->p25.flags & RADIO_P25_PLAYED);
-			if (v->air_src_name[0]) {
-				cu_upper(call, sizeof call, v->air_src_name);
-			} else if (v->p25.src) {
-				sb_init(&b, call, sizeof call);
-				sb_str(&b, "ID ");
-				sb_u32(&b, v->p25.src, 1);
-			}
-		}
-	}
-#endif
-#if CONFIG_NXDN
-	if (v->ch.mode == RADIO_MODE_NXDN) {
-		rx = receiving && (v->nxdn.flags & RADIO_NXDN_RX) != 0;
-		sb_init(&b, l1, sizeof l1);
-		if (rx) {
-			bool unit = (v->nxdn.flags & RADIO_NXDN_UNIT) != 0;
-			sb_str(&b, unit ? "ID " : "TG ");
-			if (v->air_dst_name[0] && !ui_name_is_id(v->air_dst_name, v->nxdn.dst, unit))
-				sb_str(&b, v->air_dst_name);
-			else
-				sb_u32(&b, v->nxdn.dst, 1);
-		} else
-			sb_nxdn_talk(&b, v);
-		sb_init(&b, l2, sizeof l2);
-		sb_str(&b, "RAN ");
-		sb_u32(&b, rx ? v->nxdn.ran : v->nxdn.tx_ran, 1);
-		if (rx) {
-			locked = (v->nxdn.flags & RADIO_NXDN_ENC) && !(v->nxdn.flags & RADIO_NXDN_PLAYED);
-			if (v->air_src_name[0]) {
-				cu_upper(call, sizeof call, v->air_src_name);
-			} else if (v->nxdn.src) {
-				sb_init(&b, call, sizeof call);
-				sb_str(&b, "ID ");
-				sb_u32(&b, v->nxdn.src, 1);
-			}
-		}
-	}
-#endif
-	if (v->ch.mode == RADIO_MODE_YSF || v->ch.mode == RADIO_MODE_DSTAR || v->ch.mode == RADIO_MODE_M17) {
+	// Capsule+: the other digital modes, with the same two lines and the caller large
+	if (hud_air_mode(v->ch.mode)) {
 		static char note[24];
 		note[0] = 0;
 		rx = hud_air_lines(v, l1, sizeof l1, l2, sizeof l2, call, sizeof call, note, sizeof note) && receiving;
 		if (!rx)
 			call[0] = 0;
-		else if (note[0])	// D-STAR's slow-data message takes the mode line
-			str_copy(l2, sizeof l2, note);
+		else if (note[0])	// their name, D-STAR's slow-data message or "ENCRYPTED"
+			str_copy(rest, sizeof rest, note);
 	}
-	if (locked)
-		str_copy(l2, sizeof l2, CU_ES("ENCRYPTED", "CIFRADO"));
 	if (analog) {
 		sb_init(&b, l1, sizeof l1);
 		if (v->bcast)	// the receiver is fixed: no width or tones
@@ -1360,6 +1302,8 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 			sb_u32(&wb, v->dmr.call.src, 1);
 		}
 #endif
+		if (hud_air_mode(v->ch.mode))
+			sb_str(&wb, rest);
 		if (who[0]) {
 			cu_text(L->small, cx, my + 88, who, CU_TAN, CU_CENTER, inner);
 			sb_init(&b, buf, sizeof buf);
