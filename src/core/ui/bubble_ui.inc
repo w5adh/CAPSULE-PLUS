@@ -993,9 +993,6 @@ static bool cu_single_ok(const radio_view_t *v, const ui_state_t *s)
 {
 	if (v->hotspot || v->state == RS_TX_DENIED || s->dmr_off)
 		return false;
-	// Capsule+: P25 and NXDN keep the stock page (in this look's lettering); Bubble draws FM and DMR
-	if (v->ch.mode != RADIO_MODE_FM && v->ch.mode != RADIO_MODE_DMR)
-		return false;
 #if CONFIG_DMR
 	if (v->ch.mode == RADIO_MODE_DMR &&
 	    (v->dmr.sfr_role || v->dmr.focus_id || (v->state == RS_RX && (v->dmr.call.emergency))))
@@ -1149,7 +1146,7 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 	bool tx = v->state == RS_TX, receiving = v->state == RS_RX;
 	bool data = tx && (v->tx_auto || v->aprs_tx);
 	bool analog = v->ch.mode == RADIO_MODE_FM;
-	static char buf[64], l1[48], l2[48], up[64], caller[CODEPLUG_NAME_LEN + 12];
+	static char buf[64], l1[48], l2[48], up[64];
 	static char call[24], rest[48], loc[40];
 	call[0] = rest[0] = loc[0] = 0;
 	sbuf_t b;
@@ -1190,16 +1187,74 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 		}
 	}
 #endif
-#if 0	// Capsule: its air modes' last-caller helpers (classic_air_*), which Capsule+ lacks; those modes take the stock page
-	if (classic_air_index(v) >= 0) {
-		static char detail[48];
-		rx = classic_air_caller(v, caller, sizeof caller);
-		classic_air_fields(v, rx, tx, l1, sizeof l1, detail, sizeof detail);
-		str_copy(l2, sizeof l2, detail);
-		if (rx)
-			cu_upper(call, sizeof call, caller);
+	// Capsule+: the other digital modes, with the same two lines and the caller large. An encrypted call that isn't
+	// played says so
+	bool locked = false;
+#if CONFIG_P25
+	if (v->ch.mode == RADIO_MODE_P25) {
+		rx = receiving && (v->p25.flags & RADIO_P25_RX) != 0;
+		bool unit = (v->p25.flags & (rx ? RADIO_P25_UNIT : RADIO_P25_TALK_UNIT)) != 0;
+		uint32_t dst = rx ? v->p25.dst : v->p25.talk;
+		sb_init(&b, l1, sizeof l1);
+		sb_str(&b, unit ? "ID " : "TG ");
+		if (rx && v->air_dst_name[0] && !ui_name_is_id(v->air_dst_name, dst, unit))
+			sb_str(&b, v->air_dst_name);
+		else
+			sb_u32(&b, dst, 1);
+		sb_init(&b, l2, sizeof l2);
+		sb_str(&b, "NAC ");
+		sb_hex(&b, rx ? v->p25.nac : v->p25.tx_nac, 3);
+		if (rx) {
+			locked = (v->p25.flags & RADIO_P25_ENC) && !(v->p25.flags & RADIO_P25_PLAYED);
+			if (v->air_src_name[0]) {
+				cu_upper(call, sizeof call, v->air_src_name);
+			} else if (v->p25.src) {
+				sb_init(&b, call, sizeof call);
+				sb_str(&b, "ID ");
+				sb_u32(&b, v->p25.src, 1);
+			}
+		}
 	}
 #endif
+#if CONFIG_NXDN
+	if (v->ch.mode == RADIO_MODE_NXDN) {
+		rx = receiving && (v->nxdn.flags & RADIO_NXDN_RX) != 0;
+		sb_init(&b, l1, sizeof l1);
+		if (rx) {
+			bool unit = (v->nxdn.flags & RADIO_NXDN_UNIT) != 0;
+			sb_str(&b, unit ? "ID " : "TG ");
+			if (v->air_dst_name[0] && !ui_name_is_id(v->air_dst_name, v->nxdn.dst, unit))
+				sb_str(&b, v->air_dst_name);
+			else
+				sb_u32(&b, v->nxdn.dst, 1);
+		} else
+			sb_nxdn_talk(&b, v);
+		sb_init(&b, l2, sizeof l2);
+		sb_str(&b, "RAN ");
+		sb_u32(&b, rx ? v->nxdn.ran : v->nxdn.tx_ran, 1);
+		if (rx) {
+			locked = (v->nxdn.flags & RADIO_NXDN_ENC) && !(v->nxdn.flags & RADIO_NXDN_PLAYED);
+			if (v->air_src_name[0]) {
+				cu_upper(call, sizeof call, v->air_src_name);
+			} else if (v->nxdn.src) {
+				sb_init(&b, call, sizeof call);
+				sb_str(&b, "ID ");
+				sb_u32(&b, v->nxdn.src, 1);
+			}
+		}
+	}
+#endif
+	if (v->ch.mode == RADIO_MODE_YSF || v->ch.mode == RADIO_MODE_DSTAR || v->ch.mode == RADIO_MODE_M17) {
+		static char note[24];
+		note[0] = 0;
+		rx = hud_air_lines(v, l1, sizeof l1, l2, sizeof l2, call, sizeof call, note, sizeof note) && receiving;
+		if (!rx)
+			call[0] = 0;
+		else if (note[0])	// D-STAR's slow-data message takes the mode line
+			str_copy(l2, sizeof l2, note);
+	}
+	if (locked)
+		str_copy(l2, sizeof l2, CU_ES("ENCRYPTED", "CIFRADO"));
 	if (analog) {
 		sb_init(&b, l1, sizeof l1);
 		if (v->bcast)	// the receiver is fixed: no width or tones
@@ -1227,7 +1282,6 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 		}
 #endif
 	}
-	(void)caller;
 
 	gfx_clear(CU_BG);
 	cu_strip(v, s, v->state, NULL);
