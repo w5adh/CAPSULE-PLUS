@@ -1,10 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Capsule+ (W5ADH)
-# Builds the Capsule+ test image for the DM-32UV on every push (tools/build.py), in the public C-SKY compiler image.
-# The image, its manifest, SHA256SUMS and the license texts are the run's artifact ("capsule-plus-dm32"): download it
-# from the run's page. A push publishes nothing. Run it by hand (Actions > Build > Run workflow) with a version and
-# "Publish a release" ticked to publish CapsulePlus_v<version>: the Capsule+ Flasher installs the newest one within
-# 30 minutes.
+# The dm36 branch: builds the DM-36 test image only, on every push. It publishes nothing. The other radios are built
+# and released from main.
 name: Build
 
 on:
@@ -13,22 +10,14 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version shown on the radio, e.g. 0.1 (default: dev, a test build)"
+        description: "Version shown on the radio (default: dev, a test build)"
         required: false
-      release:
-        description: "Publish a release (CapsulePlus_v<version>) for the flasher"
-        type: boolean
-        default: false
-      dm1701_release:
-        description: "Publish the experimental DM-1701 image on its own (DM1701_v<version>)"
-        type: boolean
-        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  dm32:
+  dm36:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     container:
@@ -41,114 +30,9 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           csky-elf-gcc --version | head -1
-          python3 tools/build.py --board dm32 --version "$VERSION" --jobs 4
+          python3 tools/build.py --board dm36 --version "$VERSION" --jobs 4
       - uses: actions/upload-artifact@v4
         with:
-          name: capsule-plus-dm32
+          name: capsule-plus-dm36
           path: dist/
           if-no-files-found: error
-
-  # The TYT radios (MD-380, MD-UV380): built to see that the base and Capsule+'s changes build for them and fit; not
-  # published yet (their small-screen Capsule+ interface comes first)
-  tyt:
-    runs-on: ubuntu-24.04
-    strategy:
-      fail-fast: false
-      matrix:
-        board: [md380, mduv380, dm1701]  # dm1701: a test build, left out of releases
-    steps:
-      - uses: actions/checkout@v4
-      - name: Build
-        env:
-          VERSION: ${{ github.event.inputs.version || 'dev' }}
-        run: python3 tools/build.py --board ${{ matrix.board }} --version "$VERSION" --jobs 4 --out dist-${{ matrix.board }}
-      - uses: actions/upload-artifact@v4
-        with:
-          name: capsule-plus-${{ matrix.board }}
-          path: dist-${{ matrix.board }}/
-          if-no-files-found: error
-
-  release:
-    needs: [dm32, tyt]
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: capsule-plus-dm32
-          path: dist
-      # the MD-380 and MD-UV380 images (pre-release): their image and manifest go in beside the DM-32UV's
-      - uses: actions/download-artifact@v4
-        with:
-          name: capsule-plus-md380
-          path: tyt/md380
-      - uses: actions/download-artifact@v4
-        with:
-          name: capsule-plus-mduv380
-          path: tyt/mduv380
-      - name: Add the TYT images
-        run: |
-          set -eu
-          for b in md380 mduv380; do
-            (cd tyt/$b && sha256sum -c SHA256SUMS)
-            for f in tyt/$b/capsule-plus-$b-*.bin tyt/$b/capsule-plus-$b-*.json; do
-              cp "$f" dist/
-              (cd dist && sha256sum "$(basename "$f")" >> SHA256SUMS)
-            done
-          done
-      # the radio's startup and programming screens at this release's number, for the flasher's radio pictures
-      - uses: actions/checkout@v4
-        with:
-          path: src
-      - name: Startup screen pictures
-        env:
-          VERSION: ${{ github.event.inputs.version }}
-        run: |
-          set -eu
-          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zlib1g-dev >/dev/null
-          cd src
-          python3 tools/build.py --prepare-only --version "$VERSION"
-          cd build/rf/tests/host
-          make uiSim UI_LANG_FLAG=-DCONFIG_SATELLITE_TLE=1 >/dev/null
-          SIM_NO_BOOT_TEXT=1 SIM_BOARD_NAME="BAOFENG DM-32UV" ./uiSim --geom 240x320 --map K --script splash \
-            --out "$GITHUB_WORKSPACE/dist/capsule-plus-screen-boot.png"
-          SIM_BOARD_NAME="BAOFENG DM-32UV" ./uiSim --geom 240x320 --map K --script splash:loader \
-            --out "$GITHUB_WORKSPACE/dist/capsule-plus-screen-programming.png"
-          SIM_NO_BOOT_TEXT=1 SIM_BOARD_NAME="TYT MD-380" ./uiSim --geom 160x128 --map K --script splash \
-            --out "$GITHUB_WORKSPACE/dist/capsule-plus-screen-boot-160x128.png"
-          SIM_BOARD_NAME="TYT MD-380" ./uiSim --geom 160x128 --map K --script splash:loader \
-            --out "$GITHUB_WORKSPACE/dist/capsule-plus-screen-programming-160x128.png"
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ github.event.inputs.version }}
-        run: |
-          set -eu
-          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$' || { echo "a release needs a version number like 0.1, not '$VERSION'"; exit 1; }
-          TAG="CapsulePlus_v$VERSION"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG already exists: use a new number"; exit 1; fi
-          (cd dist && sha256sum -c SHA256SUMS)
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Capsule+ v$VERSION" \
-            --notes "Capsule+ v$VERSION for the Baofeng DM-32UV, with pre-release images for the TYT MD-380 (UHF) and MD-UV380 / MD-UV390 (5 W). Install with the Capsule+ Flasher. Images: capsule-plus-dm32 (English), capsule-plus-dm32-es (Spanish), capsule-plus-md380 and capsule-plus-mduv380 (English; not yet tested on a radio). None holds the AMBE codec: the radio keeps its own, or the flasher takes it from the stock firmware file."
-
-  # The DM-1701's experimental image (not tested on a radio), released apart from the other radios'
-  dm1701-release:
-    needs: [tyt]
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.dm1701_release == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: capsule-plus-dm1701
-          path: dist
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ github.event.inputs.version }}
-        run: |
-          set -eu
-          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$' || { echo "needs a version number, not '$VERSION'"; exit 1; }
-          (cd dist && sha256sum -c SHA256SUMS)
-          gh release create "DM1701_v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "Capsule+ DM-1701 experimental v$VERSION" \
-            --notes "Experimental Capsule+ for the Baofeng DM-1701 / Retevis RT84. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."

@@ -71,7 +71,7 @@ def prepare(tree, version, board):
     hdr.write_text(hdr.read_text().replace('#define CAPSULE_PLUS_VERSION "dev"',
                                            '#define CAPSULE_PLUS_VERSION "%s"' % version))
     mods = ['third_party/FreeRTOS-Kernel']
-    if board != 'dm32':		# the TYT radios are STM32F4 with TinyUSB
+    if board not in ('dm32', 'dm36'):		# the TYT radios are STM32F4 with TinyUSB
         mods += ['third_party/stm32f4xx-hal-driver', 'third_party/cmsis-device-f4', 'third_party/cmsis-core',
                  'third_party/tinyusb']
     run('git', 'submodule', 'update', '--init', '--depth=1', *mods, cwd=tree)
@@ -147,9 +147,10 @@ def main():
     if args.prepare_only:
         return
     dist, sums = args.out.resolve(), []
-    if args.board != 'dm32':
+    hrc = args.board in ('dm32', 'dm36')	# the C-SKY radios
+    if not hrc:
         run('bash', 'tools/install-arm-toolchain.sh', cwd=tree)	# the TYT radios' Arm compiler, pinned by the base
-    for variant in (VARIANTS if args.board == 'dm32' else ('',)):
+    for variant in (VARIANTS if hrc else ('',)):
         extra = ['VARIANT=' + variant] if variant else []
         run('make', '-j%d' % args.jobs, 'BOARD=' + args.board, *extra, 'all', 'stack-check', cwd=tree)
         package(tree, args.board, args.version, dist, variant, sums)
