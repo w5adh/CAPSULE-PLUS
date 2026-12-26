@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Capsule+ (W5ADH)
-# The dm36 branch: builds the DM-36 test image only, on every push. It publishes nothing. The other radios are built
-# and released from main.
+# The dm36 branch: builds the DM-36 test image only, on every push. A push publishes nothing; run it by hand with a
+# version and "release" ticked to publish DM36_v<version>. The other radios are built and released from main.
 name: Build
 
 on:
@@ -12,9 +12,13 @@ on:
       version:
         description: "Version shown on the radio (default: dev, a test build)"
         required: false
+      release:
+        description: "Publish the experimental DM-36 image (DM36_v<version>)"
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   dm36:
@@ -36,3 +40,25 @@ jobs:
           name: capsule-plus-dm36
           path: dist/
           if-no-files-found: error
+
+  # The DM-36's experimental image (not tested on a radio), released apart from the other radios'
+  dm36-release:
+    needs: [dm36]
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: capsule-plus-dm36
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -eu
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$' || { echo "needs a version number, not '$VERSION'"; exit 1; }
+          (cd dist && sha256sum -c SHA256SUMS)
+          gh release create "DM36_v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Capsule+ DM-36 experimental v$VERSION" \
+            --notes "Experimental Capsule+ for the Baofeng DM-36. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."
