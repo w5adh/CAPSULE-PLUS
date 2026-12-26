@@ -1126,13 +1126,19 @@ index 00000000..67cbe907
 +BOARD_NOT_WRITTEN += AUDIO_PROBE # the board has no audio tap hook
 diff --git a/boards/dm36/freertos_board.h b/boards/dm36/freertos_board.h
 new file mode 100644
-index 00000000..4d96266f
+index 00000000..035d79b6
 --- /dev/null
 +++ b/boards/dm36/freertos_board.h
-@@ -0,0 +1,3 @@
+@@ -0,0 +1,9 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
-+// Capsule+: the same screens and modes as the DM-32UV, so the same stacks and heap
++// Capsule+: the DM-32UV's screens and modes, so its task stacks. No GPS task here, and the state the DM-32 keeps in modem
++// SRAM is in main RAM (that SRAM is unchecked on this radio): 512 bytes less heap makes room for it
++#ifndef DM36_FREERTOS_BOARD_H
++#define DM36_FREERTOS_BOARD_H
 +#include "../dm32/freertos_board.h"
++#undef configTOTAL_HEAP_SIZE
++#define configTOTAL_HEAP_SIZE	(32 * 1024)
++#endif
 diff --git a/boards/dm36/io_init.h b/boards/dm36/io_init.h
 new file mode 100644
 index 00000000..8cd6add9
