@@ -19,6 +19,10 @@ on:
         description: "Publish a release (CapsulePlus_v<version>) for the flasher"
         type: boolean
         default: false
+      dm1701_release:
+        description: "Publish the experimental DM-1701 image on its own (DM1701_v<version>)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -51,7 +55,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [md380, mduv380, dm1701]	# dm1701: a test build, left out of releases
+        board: [md380, mduv380, dm1701]  # dm1701: a test build, left out of releases
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -126,3 +130,25 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Capsule+ v$VERSION" \
             --notes "Capsule+ v$VERSION for the Baofeng DM-32UV, with pre-release images for the TYT MD-380 (UHF) and MD-UV380 / MD-UV390 (5 W). Install with the Capsule+ Flasher. Images: capsule-plus-dm32 (English), capsule-plus-dm32-es (Spanish), capsule-plus-md380 and capsule-plus-mduv380 (English; not yet tested on a radio). None holds the AMBE codec: the radio keeps its own, or the flasher takes it from the stock firmware file."
+
+  # The DM-1701's experimental image (not tested on a radio), released apart from the other radios'
+  dm1701-release:
+    needs: [tyt]
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.dm1701_release == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: capsule-plus-dm1701
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -eu
+          echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+(\.[0-9]+)?$' || { echo "needs a version number, not '$VERSION'"; exit 1; }
+          (cd dist && sha256sum -c SHA256SUMS)
+          gh release create "DM1701_v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Capsule+ DM-1701 experimental v$VERSION" \
+            --notes "Experimental Capsule+ for the Baofeng DM-1701 / Retevis RT84. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."
