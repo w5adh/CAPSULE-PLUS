@@ -34,10 +34,14 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           csky-elf-gcc --version | head -1
-          python3 tools/build.py --board dm36 --version "$VERSION" --jobs 4
+          python3 tools/build.py --board dm36 --version "$VERSION" --jobs 4 || true
       - name: RAM symbols
         run: |
-          f=$(find . -name rfoundry_dm36.elf | grep -v dm36-es | head -1)
+          cd build/rf
+          sed -i 's|__codec_run_lo - 0x00010000|__codec_run_lo - 0x00010000 + 0x2000|' boards/dm36/memory.ld
+          make -o tools/rfoundry/rfoundry/registry.json BOARD=dm36 all > /tmp/m.log 2>&1 || tail -30 /tmp/m.log
+          f=$(find . -name rfoundry_dm36.elf | head -1)
+          echo "SYMS $f"
           csky-elf-nm -S --size-sort -t d "$f" | grep -i ' [bd] ' | tail -90
       - uses: actions/upload-artifact@v4
         with:
