@@ -700,8 +700,9 @@ static void hud_strip(const radio_view_t *v, const ui_state_t *s)
 	}
 #endif
 	int px = HUD_PAD + (sm ? 3 : 7);
-	hu_tag(px, cy - (sm ? 5 : 9), sm ? 36 : 50, sm ? 11 : 18, word, fill, hc.prim, ink);
-	int x = px + (sm ? 40 : 58);
+	int tagw = st == RS_TX_DENIED ? (sm ? 46 : 66) : sm ? 36 : 50;	// "NO TX" is the widest
+	hu_tag(px, cy - (sm ? 5 : 9), tagw, sm ? 11 : 18, word, fill, hc.prim, ink);
+	int x = px + tagw + (sm ? 4 : 8);
 	// right, right to left: the battery, the signal bars
 	int rx = w - HUD_PAD - 10;
 	if (!s->no_battery) {
@@ -723,7 +724,11 @@ static void hud_strip(const radio_view_t *v, const ui_state_t *s)
 		gfx_fill(rx + i * (sm ? 3 : 5), cy + (sm ? 4 : 7) - bh, sm ? 2 : 3, bh, i < bars ? hc.prim : hc.line);
 	}
 	int room = rx - (sm ? 3 : 6);
-	x += hud_text(hs(14), x, cy, mode_word(v), hc.white, HL, room - x) + (sm ? 4 : 8);
+	bool mon = false;	// digital monitor on: DMON, amber, in place of DMR
+#if CONFIG_DMR
+	mon = v->ch.mode == RADIO_MODE_DMR && v->dmr.hear_all;
+#endif
+	x += hud_text(hs(14), x, cy, mon ? "DMON" : mode_word(v), mon ? hc.amber : hc.white, HL, room - x) + (sm ? 4 : 8);
 	if (s->locked && x + 30 < room)
 		x += hud_text(hs(11), x, cy, "LOCK", hc.amber, HL, room - x) + 6;
 	if (s->unread && x + 20 < room) {
@@ -1091,6 +1096,19 @@ static int hud_text2(int px, int x, int cy, int gap, const char *str, color_t c,
 static void hud_alias_fill(uint32_t src, char *call, size_t cn, char *name, size_t nn, char *loc, size_t ln);
 static uint32_t hud_pane_src(int pane);
 
+// DMR voice playing with no caller: nothing on the air named it (digital monitor on a repeater with restricted access)
+#define HUD_SRC_UNKNOWN	0xFFFFFFFFu
+static bool hud_unknown(const radio_view_t *v)
+{
+#if CONFIG_DMR
+	return v->ch.mode == RADIO_MODE_DMR && v->state == RS_RX && v->dmr.active && v->dmr.state == RDMR_RX &&
+	       !v->dmr.call.src;
+#else
+	(void)v;
+	return false;
+#endif
+}
+
 // Capsule+: two scratch lines shared by Home, the dual watch panes and the Quick tiles (one screen is drawn at a time;
 // main RAM on the DM-32UV is short)
 static char hud_wa[64], hud_wb[64];
@@ -1188,6 +1206,11 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 		hud_upper(hud_wb, sizeof hud_wb, l1);
 		hud_text(18, ix, ly + 50, hud_wb, hc.white, HL, iw);
 		hud_text(14, ix, ly + 70, analog ? "" : l2, hc.dim, HL, iw);
+	} else if (hud_unknown(v)) {
+		hud_text(11, ix, ly, "RECEIVING", hc.rx, HL, iw);
+		hud_text(24, ix, ly + 22, "UNKNOWN", hc.rx, HL, iw);
+		hud_text(18, ix, ly + 48, "CALLER", hc.rx, HL, iw);
+		hud_text(14, ix, ly + 74, "NO ID RECEIVED", hc.dim, HL, iw);
 	} else if (live) {
 		// a DMR caller's flag beside the call sign, their country (a US caller's state) on the line above
 		int fk = -1;
@@ -1469,7 +1492,7 @@ static struct {
 // The caller the Incoming RX window has for a dual watch side, 0 none
 static uint32_t hud_pane_src(int pane)
 {
-	return hp.pane == pane && hp.live ? hp.src : 0;
+	return hp.pane == pane && hp.live && hp.src != HUD_SRC_UNKNOWN ? hp.src : 0;
 }
 
 // What the Incoming RX window knows of this caller (their talker alias) where the database had nothing
@@ -2795,10 +2818,19 @@ bool hud_tick(const radio_view_t *v, uint32_t now_ms)
 		src = v->dmr.call.src;
 #endif
 	fl_save_poll();
+	if (hud_unknown(v)) {	// no caller to look up, count or add as a buddy: the window just says so
+		live = true;
+		src = HUD_SRC_UNKNOWN;
+		if (hp.src != src) {
+			hp.src = src;
+			hp.shown = false;
+			hp.buddy = false;
+		}
+	}
 	if (!live) {
 		hp.closed = 0;
 		hp.buddy = false;
-	} else {
+	} else if (src != HUD_SRC_UNKNOWN) {
 		if (src != hp.heard_src || now_ms - hp.heard_ms > 5000u) {
 			// the first from a country: the receive window says so, or a toast where it doesn't open
 			if (fl_heard(src) && !hud_pop_context(&ui_st)) {
@@ -2842,7 +2874,7 @@ bool hud_tick(const radio_view_t *v, uint32_t now_ms)
 				hp.since = now_ms;
 			hp.shown = true;
 			redraw = true;
-		} else if (!hp.loc[0]) {
+		} else if (src != HUD_SRC_UNKNOWN && !hp.loc[0]) {
 			hud_pop_place(v, false);
 			redraw = hp.loc[0] != 0;
 		}
@@ -2898,7 +2930,7 @@ bool hud_home_key(const input_event_t *ev, const radio_view_t *v)
 	bool press = ev->gesture == GESTURE_PRESS;
 	if (press && ev->action == ACT_CONTEXT && !ui_st.entry && !ui_st.scanning && hp.heard_src &&
 	    hud_now_ms - hp.heard_ms < 120000u) {
-		hud_buddy_toggle(hp.heard_src, hp.call[0] ? hp.call : "");
+		hud_buddy_toggle(hp.heard_src, hp.src == hp.heard_src && hp.call[0] ? hp.call : "");
 		return true;
 	}
 	if (hp.shown && hud_pop_context(&ui_st)) {
@@ -3187,8 +3219,30 @@ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
 
 // The Incoming RX window: the call sign, the name and ID beside the S-meter, then the station's location across the
 // whole window (on two lines when it is long) and the talkgroup. HOLD and CLOSE are the soft keys
+// The Incoming RX window for a call with no caller ID (both screen sizes)
+static __attribute__((noinline)) void hud_popup_unknown(const ui_state_t *s)
+{
+	bool sm = hud_small();
+	int w = gfx_width(), x0 = HUD_PAD, bw = w - 2 * HUD_PAD, y = HUD_BODY_Y, h = HUD_BAR_Y - 2 - y;
+	int cx = w / 2, iw = bw - (sm ? 10 : 24);
+	gfx_fill(0, y - 1, w, h + 2, hc.bg);
+	hu_panel(x0, y, bw, h, sm ? 7 : 14, HU_TL | HU_BR, hc.panel, hc.rx, 2);
+	hud_text(hs(14), cx, y + h * 11 / 100, hp.pane > 1 ? "INCOMING RX" : hp.pane ? "INCOMING RX  B" : "INCOMING RX  A",
+		 hc.rx, HC, iw);
+	gfx_fill(x0 + (sm ? 5 : 12), y + h * 22 / 100, iw, 1, hc.line);
+	hud_text(hs(24), cx, y + h * 39 / 100, "UNKNOWN", hc.rx, HC, iw);
+	hud_text(hs(24), cx, y + h * 57 / 100, "CALLER", hc.rx, HC, iw);
+	hud_text(hs(14), cx, y + h * 76 / 100, "NO ID RECEIVED", hc.white, HC, iw);
+	hud_text(hs(11), cx, y + h * 90 / 100, "DIGITAL MONITOR", hc.dim, HC, iw);
+	hud_keys(s, hp.held ? "FREE" : "HOLD", "CLOSE");
+}
+
 static void hud_popup(const ui_state_t *s)
 {
+	if (hp.src == HUD_SRC_UNKNOWN) {
+		hud_popup_unknown(s);
+		return;
+	}
 	int w = gfx_width();
 	int x0 = HUD_PAD + 4, bw = w - 2 * x0, y0 = HUD_BODY_Y + 8, h = HUD_BAR_Y - 6 - y0;
 	gfx_fill(x0 - 4, y0 - 5, bw + 8, h + 9, hc.bg);
@@ -3270,8 +3324,37 @@ static bool __attribute__((noinline)) hsm_home(const radio_view_t *v, const ui_s
 static bool __attribute__((noinline)) hsm_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l);
 static bool __attribute__((noinline)) hsm_quick(const radio_view_t *v, const ui_state_t *s);
 
+// Transmit refused: why, and the channel it was refused on
+static __attribute__((noinline)) void hud_denied(const radio_view_t *v, const ui_state_t *s)
+{
+	bool sm = hud_small();
+	int w = gfx_width(), x0 = HUD_PAD, ww = w - 2 * HUD_PAD, y = HUD_BODY_Y, h = HUD_BAR_Y - 2 - y;
+	static char why[64], up[64], fq[24];
+	sbuf_t b;
+	hud_clear();
+	hud_strip(v, s);
+	hu_panel(x0, y, ww, h, sm ? 7 : 12, HU_TL | HU_BR, hc.panel, hc.amber, 2);
+	int cx = w / 2, iw = ww - (sm ? 10 : 24);
+	hud_text(hs(24), cx, y + h * 14 / 100, "CAN'T TRANSMIT", hc.amber, HC, iw);
+	gfx_fill(x0 + (sm ? 5 : 12), y + h * 27 / 100, iw, 1, hc.line);
+	hud_upper(up, sizeof up, deny_reason(v, why, sizeof why));
+	hud_text2(hs(20), x0 + (sm ? 5 : 12), y + h * 43 / 100, sm ? 12 : 24, up, hc.white, iw);
+	hud_upper(up, sizeof up, v->vfo ? "VFO" : v->ch.name);
+	hud_text(hs(18), cx, y + h * 73 / 100, up, hc.dim, HC, iw);
+	sb_init(&b, fq, sizeof fq);
+	sb_freq(&b, v->ch.tx_hz ? v->ch.tx_hz : v->ch.rx_hz);
+	sb_str(&b, " MHZ");
+	hud_text(hs(20), cx, y + h * 88 / 100, fq, hc.prim, HC, iw);
+	hud_keys(s, "MENU", "");
+}
+
 static bool hud_home(const radio_view_t *v, const ui_state_t *s)
 {
+	if (hud_active() && !v->hotspot && v->state == RS_TX_DENIED) {
+		hud_denied(v, s);
+		ui_draw_banner(s);
+		return true;
+	}
 	if (!hud_active() || !hud_home_ok(v))
 		return false;
 	if (hud_small())
@@ -3411,12 +3494,18 @@ static void hud_icon(int kind, int cx, int cy, color_t c)
 	}
 }
 
+static __attribute__((noinline)) void hud_list_text(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l);
+
 static bool hud_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l)
 {
-	// text pages and search results keep their own layout; a list with a short note over it (Nearby repeaters' "No
+	// text pages and search results have their own layout (hud_plain.inc); a list with a short note over it (Nearby repeaters' "No
 	// located channels in range") is drawn here, the note under the title
-	if (!hud_active() || l->header != NULL || (l->body != NULL && (l->count == 0 || strlen(l->body) > 64)))
+	if (!hud_active())
 		return false;
+	if (l->header != NULL || (l->body != NULL && (l->count == 0 || strlen(l->body) > 64))) {
+		hud_list_text(v, s, l);	// search results and texts: compact rows
+		return true;
+	}
 	if (hud_small())
 		return hsm_list(v, s, l);	// in either look
 	if (!hud_drawn())
@@ -3710,3 +3799,5 @@ static bool hud_splash(const char *board_name, const char *line1, const char *li
 }
 
 #include "hud_small.inc"
+
+#include "hud_plain.inc"

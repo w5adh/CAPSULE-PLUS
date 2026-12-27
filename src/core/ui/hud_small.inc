@@ -164,6 +164,10 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 		hud_text(18, ix, y0 + 25, up, hc.tx, HL, iw);
 		hud_upper(up, sizeof up, l1);
 		hud_text(9, ix, y0 + 42, up, hc.white, HL, iw);
+	} else if (hud_unknown(v)) {
+		hud_text(18, ix, y0 + 24, "UNKNOWN", hc.rx, HL, iw);
+		hud_text(14, ix, y0 + 39, "CALLER", hc.rx, HL, iw);
+		hud_text(9, ix, y0 + 50, "NO ID RECEIVED", hc.dim, HL, iw);
 	} else if (live) {
 		hud_text(18, ix, y0 + 24, call, hc.rx, HL, iw);
 		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
@@ -262,6 +266,10 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 // The Incoming RX window over the body: the call sign, name and ID with a small meter, the place, the talkgroup
 static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 {
+	if (hp.src == HUD_SRC_UNKNOWN) {
+		hud_popup_unknown(s);
+		return;
+	}
 	int w = gfx_width();
 	int x0 = HUD_PAD, bw = w - 2 * HUD_PAD, y0 = HUD_BODY_Y, h = HUD_BAR_Y - 2 - y0;
 	gfx_fill(0, y0 - 1, w, h + 2, hc.bg);
