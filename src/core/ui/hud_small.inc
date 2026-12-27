@@ -478,7 +478,7 @@ static __attribute__((noinline)) bool hsm_quick(const radio_view_t *v, const ui_
 	hud_strip(v, s);
 	int cw = (bw + 2) / 3, ch = (bot - y) / 3;
 	for (int i = 0; i < UI_QUICK_TILES; i++) {
-		static char label[64], value[24], up[64], shown[32];
+		static HUD_SCRATCH char label[64], value[24], up[64], shown[32];
 		bool ok = ui_quick_tile(i, v, s, label, sizeof label, value, sizeof value);
 		bool focus = i == s->quick_focus, edit = focus && s->quick_edit;
 		int x = x0 + (i % 3) * cw, yy = y + (i / 3) * ch, ww = i % 3 == 2 ? bw - 2 * cw : cw - 2;

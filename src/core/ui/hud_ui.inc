@@ -187,6 +187,13 @@ typedef struct {
 } hud_face_t;
 #include "fonts/michroma.inc"
 
+// Text buffers that are written before every use can sit in the radio's spare UI memory, where it has some (the DM-32's
+// main RAM has a few dozen bytes to spare)
+#ifdef UI_RECENT_SECTION
+#define HUD_SCRATCH	__attribute__((section(UI_RECENT_SECTION)))
+#else
+#define HUD_SCRATCH
+#endif
 #define HUD_ALT_MAX	160	// the longest text alternates expand to
 enum { HL, HC, HR };		// text alignment
 
@@ -284,7 +291,7 @@ static int hud_text(int px, int x, int cy, const char *s, color_t c, int align, 
 	if (BUB_ON())
 		return bub_text(px, x, cy, s, c, align, max_w);
 #endif
-	static char alt[HUD_ALT_MAX], fit[64];
+	static HUD_SCRATCH char alt[HUD_ALT_MAX], fit[64];
 	const hud_face_t *fc = NULL;
 	const char *shown = s;
 	if (s == NULL || !s[0])

@@ -1,14 +1,6 @@
 // Capsule+: what still came out in the plain look, redrawn in the HUD's (or Bubble's) pieces: text and search lists,
 // message pop-ups, long text pages, volume, emergency and hotspot. Included at the end of hud_ui.inc
 
-// These drawers' text buffers: written before every use, so they can sit in the radio's spare UI memory where it has
-// some (the DM-32's main RAM has a few dozen bytes to spare)
-#ifdef UI_RECENT_SECTION
-#define HUD_SCRATCH	__attribute__((section(UI_RECENT_SECTION)))
-#else
-#define HUD_SCRATCH
-#endif
-
 // a line of wrapped text: the Bubble face is taller than the HUD's
 static int hud_lh(void)
 {
