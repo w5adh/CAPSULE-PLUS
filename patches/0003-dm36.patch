@@ -961,10 +961,10 @@ index 00000000..9ec69b8e
 +};
 diff --git a/boards/dm36/board.mk b/boards/dm36/board.mk
 new file mode 100644
-index 00000000..0ca33d58
+index 00000000..d11660c5
 --- /dev/null
 +++ b/boards/dm36/board.mk
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,15 @@
 +# SPDX-License-Identifier: MIT
 +# Copyright (c) 2026 The RadioFoundry Authors
 +# Board wiring and layout: docs/spec/hardware-dm36.md.
@@ -978,6 +978,8 @@ index 00000000..0ca33d58
 +
 +# Capsule+: the DM-36's modem SRAM is unchecked, so what the DM-32 puts there stays in main RAM
 +MCU_DEFS := $(filter-out -DUI_RECENT_SECTION% -DYSF_WX_SECTION% -DUI_ZONE_WORK_SECTION%,$(MCU_DEFS))
++# Its main RAM also holds what the other radio keeps in modem SRAM: a shorter logbook makes room
++MCU_DEFS += -DUI_LOGBOOK_MAX=32
 diff --git a/boards/dm36/board.toml b/boards/dm36/board.toml
 new file mode 100644
 index 00000000..163b68bf
@@ -2560,7 +2562,7 @@ index a231feb2..affdd59a 100644
  static bool vocoder_has(uint32_t opt)
  {
 diff --git a/core/ui/ui_nav.h b/core/ui/ui_nav.h
-index 6dbf464a..e8994eb1 100644
+index 6dbf464a..1e66ca26 100644
 --- a/core/ui/ui_nav.h
 +++ b/core/ui/ui_nav.h
 @@ -232,6 +232,8 @@ int ui_hud_page_bottom(void);
@@ -2572,6 +2574,16 @@ index 6dbf464a..e8994eb1 100644
  void ui_hud_page_end(const char *left, const char *right);		// the band scope again, as it was before TUNE (Back on Home)
  // A list row's number key ('1'..'9', '0')
  void item_num_set(ui_item_t *it, uint16_t n);
+@@ -289,7 +291,9 @@ const char *ui_find_query(void);
+ 
+ // Capsule Logbook (ui_app.c, hub 3): every digital call heard, all modes, newest first; in RAM, so it starts empty at
+ // power-on. dbm: the call's average signal; utc_hms: the GPS time it ended (0xFFFFFFFF: no fix)
++#ifndef UI_LOGBOOK_MAX
+ #define UI_LOGBOOK_MAX	50
++#endif
+ typedef struct {
+ 	char who[24];			// the caller as Home shows it (name, callsign or ID)
+ 	char ch[CODEPLUG_NAME_LEN + 1];	// the channel it was heard on
 diff --git a/core/ui/ui_pin.c b/core/ui/ui_pin.c
 index 074c0dc8..411a1bed 100644
 --- a/core/ui/ui_pin.c
