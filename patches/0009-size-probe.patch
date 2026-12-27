@@ -1,0 +1,11 @@
+--- a/boards/dm36/memory.ld
++++ b/boards/dm36/memory.ld
+@@ -12,7 +12,7 @@ __codec_tab_hi = 0x18003F04;
+ MEMORY
+ {
+ 	FLASH  (rx)  : ORIGIN = __app_start, LENGTH = __codec_slot - __app_start
+-	RAM    (rwx) : ORIGIN = 0x00010000, LENGTH = __codec_run_lo - 0x00010000	/* up to the codec window */
++	RAM    (rwx) : ORIGIN = 0x00010000, LENGTH = __codec_run_lo - 0x00010000 + 0x2000
+ }
+ 
+ /* Keep cold state in main RAM until the modem SRAM is checked. */
