@@ -448,7 +448,7 @@ static __attribute__((noinline)) bool hsm_list(const radio_view_t *v, const ui_s
 		else
 			sb_u32(&b, i + 1u, 2);
 		int cy = y + (rowh - 2) / 2;
-		int nw = hud_text(9, HUD_PAD + 4, cy, nb, focus ? hc.ink : hc.prim, HL, 18) + 5;
+		int nw = hud_text(9, HUD_PAD + 4, cy, nb, focus ? hc.ink : hc.prim, HL, 28) + 5;
 		hud_upper(label, sizeof label, it.label);
 		hud_upper(val, sizeof val, it.value);
 		int vw = 0;

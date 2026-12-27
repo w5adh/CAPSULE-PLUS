@@ -32,6 +32,7 @@ static struct {
 // The camo looks: blocks of dark (hc.deep), light (hc.band) and this third colour over the screen and the panels
 static bool hu_camo_on;
 static color_t hu_camo_mid;
+static bool hu_bold;		// Desert Camo: its strokes a pixel wider, the letters' spacing and widths as they were
 
 // Capsule+'s behaviour (Home's keys, the Incoming RX window, the Command Center): on a colour screen of this size,
 // whichever look is chosen
@@ -133,8 +134,8 @@ static void hud_palette(void)
 		  { 240, 225, 180 }, { 180, 172, 132 }, { 104, 100, 62 }, { 248, 242, 220 }, { 140, 255, 110 }, { 255, 90, 70 },
 		  { 240, 168, 60 }, { 30, 52, 20 } },
 		// Desert Camo: a light look, sand with dark lettering and a burnt orange selection
-		{ { 196, 170, 122 }, { 203, 178, 132 }, { 226, 206, 160 }, { 170, 144, 98 }, { 110, 88, 52 }, { 80, 64, 40 },
-		  { 58, 42, 20 }, { 20, 12, 2 }, { 52, 38, 16 }, { 124, 100, 62 }, { 20, 12, 2 }, { 5, 80, 26 }, { 154, 12, 12 },
+		{ { 214, 192, 146 }, { 228, 210, 168 }, { 238, 222, 184 }, { 204, 182, 136 }, { 110, 88, 52 }, { 80, 64, 40 },
+		  { 36, 22, 4 }, { 0, 0, 0 }, { 36, 22, 4 }, { 124, 100, 62 }, { 0, 0, 0 }, { 5, 80, 26 }, { 154, 12, 12 },
 		  { 140, 44, 0 }, { 168, 184, 120 } },
 	};
 #if CONFIG_UI_BUBBLE
@@ -149,7 +150,8 @@ static void hud_palette(void)
 		*dst[i] = RGB565(pal[k][i][0], pal[k][i][1], pal[k][i][2]);
 	hc.black = RGB565(0, 0, 0);
 	hu_camo_on = st == UI_STYLE_HUD_CAMO || st == UI_STYLE_HUD_DESERT;
-	hu_camo_mid = st == UI_STYLE_HUD_DESERT ? RGB565(160, 124, 78) : RGB565(72, 50, 26);
+	hu_camo_mid = st == UI_STYLE_HUD_DESERT ? RGB565(194, 168, 120) : RGB565(72, 50, 26);
+	hu_bold = st == UI_STYLE_HUD_DESERT;
 	hc.ink = hc.bg;
 	// the stock screens this interface falls back to, in the same colors
 	ui_col.bg = hc.bg;
@@ -256,8 +258,14 @@ static void hud_draw(const hud_face_t *fc, int x, int base, const char *s, color
 		const uint8_t *row = fc->bits + g->off;
 		for (int r = 0; r < g->h; r++, row += bpr) {
 			int yy = base + g->top + r;
-			for (int col = 0; col < g->w; col++) {
-				unsigned a = (row[col >> 2] >> (6 - 2 * (col & 3))) & 3u;
+			unsigned left = 0;
+			for (int col = 0; col < g->w + hu_bold; col++) {
+				unsigned a = col < g->w ? (row[col >> 2] >> (6 - 2 * (col & 3))) & 3u : 0;
+				if (hu_bold) {	// the darker of this pixel and the one to its left
+					unsigned own = a;
+					a = own > left ? own : left;
+					left = own;
+				}
 				int xx = x + g->xoff + col;
 				if (a == 3)
 					gfx_pixel(xx, yy, c);
