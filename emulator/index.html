@@ -87,6 +87,8 @@ dt{font-family:Michroma,sans-serif;font-size:11px;color:var(--acc);padding-top:3
 <button class="btn" id="dCallB">Call on B (not in database)</button>
 <button class="btn" id="dCallDx">Call from another country</button>
 <button class="btn" id="dEnd">End call</button>
+<button class="btn" id="dUnk">Call with no caller ID</button>
+<button class="btn" id="dDeny">Transmit out of band</button>
 </div>
 <div class="demo" style="margin-top:8px"><button class="btn" id="dPass">ISS pass: last 40 seconds</button><button class="btn" id="dPass2">ISS pass: restart</button></div>
 <p class="note">The radio starts in dual watch. A call there, and only there, opens the Incoming RX window with the station's location. It closes when the call ends, unless you press HOLD.</p>
@@ -127,7 +129,7 @@ const HPAL = {
 25:{bg:'#000000',pn:'#1c1912',p:'#c9bf9f',b:'#efe7cc',d:'#968e74',k:'#4a4434',w:'#f6f1df',a:'#e6d3a0',ad:'#3a3220',rx:'#4cff8a',rxd:'#0e3422',tx:'#ff4d5e',ok:'#4cff8a',gr:'#121009'},
 26:{bg:'#000000',pn:'#26262a',p:'#c8c8d0',b:'#ffffff',d:'#9898a0',k:'#4e4e54',w:'#ffffff',a:'#0a84ff',ad:'#06284c',rx:'#30d158',rxd:'#0c3418',tx:'#ff453a',ok:'#30d158',gr:'#101014'},
 27:{bg:'#262a18',pn:'#2a2e1a',p:'#d2be8c',b:'#f0e1b4',d:'#b4ac84',k:'#66643a',w:'#f8f2dc',a:'#f0a83c',ad:'#4a3410',rx:'#8cff6e',rxd:'#1e3414',tx:'#ff5a46',ok:'#8cff6e',gr:'#262a18'},
-28:{bg:'#c4aa7a',pn:'#cbb284',p:'#3a2a14',b:'#140c02',d:'#4a3a20',k:'#8a7248',w:'#140c02',a:'#8c2c00',ad:'#d9a066',rx:'#05501a',rxd:'#a8b878',tx:'#9a0c0c',ok:'#05501a',gr:'#c4aa7a'},
+28:{bg:'#d6c092',pn:'#e4d2a8',p:'#241604',b:'#000000',d:'#241604',k:'#7c643e',w:'#000000',a:'#8c2c00',ad:'#d9a066',rx:'#05501a',rxd:'#a8b878',tx:'#9a0c0c',ok:'#05501a',gr:'#d6c092'},
 };
 const BPAL = {
 1:{bg:'#000000',box:'#3a3a39',tan:'#c9bf9f',ink:'#23231f',dim:'#a39d88',line:'#69665a',sel:'#c9bf9f',edit:'#e8a028',heard:'#c9bf9f',tag:'#000000',tag_line:'#c9bf9f',tag_ink:'#c9bf9f',rx:'#22a322',rxink:'#23231f',tx:'#ff2a1f',sel_line:'#000000',box_line:'#000000',drive:0},
@@ -265,7 +267,7 @@ const CAMO = (() => {
   });
   return out;
 })();
-const DESERT = ['#96703e', '#e6d2a4', '#a89468'];
+const DESERT = ['#ccb688', '#c2a878', '#eedeb8'];
 function camo(alpha) {
   x.save(); x.globalAlpha = alpha;
   CAMO.forEach(([X, Y, w, h, c, i]) => rect(X, Y, w, h, style === 28 ? DESERT[i] : c));
@@ -282,7 +284,7 @@ function T(s, X, Y, px, col, al = 'left', maxW = 0) {
   if (maxW && x.measureText(s).width > maxW) { while (s.length > 1 && x.measureText(s + '..').width > maxW) s = s.slice(0, -1); s += '..'; }
   if (bub()) { x.fillStyle = col; x.textAlign = al; x.textBaseline = 'top'; x.fillText(s, X, Y - Math.round(px * .14)); return x.measureText(s).width; }
   x.fillStyle = col; x.textAlign = al; x.textBaseline = 'top'; x.fillText(s, X, Y);
-  x.strokeStyle = col; x.lineWidth = Math.max(.5, px * .065); x.lineJoin = 'round'; x.strokeText(s, X, Y);
+  x.strokeStyle = col; x.lineWidth = style === 28 ? Math.max(.9, px * .13) : Math.max(.5, px * .065); x.lineJoin = 'round'; x.strokeText(s, X, Y);
   return x.measureText(s).width;
 }
 function arc(cx, cy, r, a0, a1, col, lw) { x.beginPath(); x.arc(cx, cy, r, a0 * Math.PI / 180, a1 * Math.PI / 180); x.strokeStyle = col; x.lineWidth = lw; x.stroke(); }
@@ -1253,16 +1255,42 @@ function frame(t) {
     if (st.call && !st.held && now - st.call.t0 > 15000) endCall();
     const S = { cmd: sCmd, radio: st.dual ? sDual : sSingle, menu: sMenu, quick: sQuick, sattrack: sSatTrack, satsel: sSatTrack, scope: sScope, rpt: sMenu };
     (S[st.scr] || sDual)(t);
+    if (st.notice) notice(st.notice);
     return;
   }
   if (st.call && !st.held && now - st.call.t0 > 15000) endCall();
-  SCR[st.scr](t); toast();
+  SCR[st.scr](t); if (st.notice) notice(st.notice); toast();
 }
+
+/* ---------- Unknown caller, and Can't transmit ---------- */
+function notice(kind) {
+  const sm = small(), X = sm ? 2 : 6, Y = sm ? 16 : 30, w = W - 2 * X, h = (sm ? 112 : 292) - Y, cx = W / 2, iw = w - (sm ? 10 : 24);
+  const col = kind === 'unk' ? C.rx : C.a, at = f => Y + h * f;
+  rect(0, Y - 1, W, h + 2, C.bg);
+  deep(X, Y, w, h, sm ? 7 : 14, [1, 0, 0, 1], col, 2);
+  const line = (s, f, px, c) => T(s, cx, at(f) - px / 2, px, c, 'center', iw);
+  if (kind === 'unk') {
+    line('INCOMING RX  ' + st.side, .11, sm ? 7 : 11, C.rx);
+    ln([[X + 6, at(.22)], [X + w - 6, at(.22)]], C.k);
+    line('UNKNOWN', .39, sm ? 13 : 24, C.rx); line('CALLER', .57, sm ? 13 : 24, C.rx);
+    line('NO ID RECEIVED', .76, sm ? 7 : 11, C.w); line('DIGITAL MONITOR', .90, sm ? 6 : 8, C.d);
+  } else {
+    const c = CH[st.ch[st.side === 'A' ? 0 : 1]];
+    line("CAN'T TRANSMIT", .14, sm ? 11 : 17, C.a);
+    ln([[X + 6, at(.27)], [X + w - 6, at(.27)]], C.k);
+    line('TX IS OUTSIDE THE', .41, sm ? 7 : 12, C.w); line("RADIO'S BANDS", .54, sm ? 7 : 12, C.w);
+    line(c.n, .73, sm ? 8 : 14, C.d); line(c.f + ' MHZ', .88, sm ? 9 : 16, C.p);
+  }
+  if (sm) sKeys(kind === 'unk' ? 'HOLD' : 'MENU', kind === 'unk' ? 'CLOSE' : ' ');
+  else softkeys(kind === 'unk' ? 'HOLD' : 'MENU', kind === 'unk' ? 'CLOSE' : ' ');
+}
+function showNotice(k) { endCall(); go('radio'); st.notice = k; }
 
 /* ---------- input ---------- */
 function flash(s) { st.toast = s; st.toastT = now + 1300; }
 function go(s) { st.prev = st.scr; st.scr = s; }
 function startCall(side, who) {
+  st.notice = '';
   const c = who || CALLERS[side === 'A' ? 0 : 1], k = flagOf(c.id);
   st.call = {...c, side, t0: now}; st.held = false;
   if (st.scr !== 'radio' && st.scr !== 'cmd') go('radio');
@@ -1275,6 +1303,7 @@ function startCall(side, who) {
 function endCall() { if (st.call) { st.last = {...st.call, end: now}; st.call = null; st.held = false; } }
 function popupShown() { return st.call && st.scr === 'radio' && st.dual; }	// dual watch only, as the radio
 function press(k) {
+  if (st.notice) { st.notice = ''; return; }
   // the side keys, on any screen: SK1 scan, SK1 held the Command Center, SK2 single / dual watch; BACK held: Home
   if (k === 'sk1') { st.scan = !st.scan; flash(st.scan ? 'SCAN ACTIVE' : 'SCAN OFF'); return; }
   if (k === 'sk1hold') { go('cmd'); return; }
@@ -1378,7 +1407,9 @@ JUMPS.forEach(([n, f]) => { const b = document.createElement('button'); b.classN
 document.getElementById('dCallA').addEventListener('click', () => startCall('A'));
 document.getElementById('dCallB').addEventListener('click', () => startCall('B'));
 document.getElementById('dCallDx').addEventListener('click', () => startCall(st.side, DX[nDx++ % DX.length]));
-document.getElementById('dEnd').addEventListener('click', endCall);
+document.getElementById('dEnd').addEventListener('click', () => { st.notice = ''; endCall(); });
+document.getElementById('dUnk').addEventListener('click', () => showNotice('unk'));
+document.getElementById('dDeny').addEventListener('click', () => showNotice('deny'));
 document.getElementById('dPass').addEventListener('click', () => { passT0 = now - (PASS - 40) * 1000; st.sat = 0; go('sattrack'); });
 document.getElementById('dPass2').addEventListener('click', () => { passT0 = now - (PASS - 372) * 1000; st.sat = 0; go('sattrack'); });
 
