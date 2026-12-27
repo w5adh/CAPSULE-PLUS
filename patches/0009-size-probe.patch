@@ -1,6 +1,6 @@
---- a/boards/dm36/memory.ld
-+++ b/boards/dm36/memory.ld
-@@ -12,7 +12,7 @@ __codec_tab_hi = 0x18003F04;
+--- a/boards/dm36/memory.ld	2026-12-26 21:41:22.898308823 -0600
++++ b/boards/dm36/memory.ld	2026-12-26 21:41:22.900190917 -0600
+@@ -14,7 +14,7 @@
  MEMORY
  {
  	FLASH  (rx)  : ORIGIN = __app_start, LENGTH = __codec_slot - __app_start
