@@ -1,6 +1,14 @@
 // Capsule+: what still came out in the plain look, redrawn in the HUD's (or Bubble's) pieces: text and search lists,
 // message pop-ups, long text pages, volume, emergency and hotspot. Included at the end of hud_ui.inc
 
+// These drawers' text buffers: written before every use, so they can sit in the radio's spare UI memory where it has
+// some (the DM-32's main RAM has a few dozen bytes to spare)
+#ifdef UI_RECENT_SECTION
+#define HUD_SCRATCH	__attribute__((section(UI_RECENT_SECTION)))
+#else
+#define HUD_SCRATCH
+#endif
+
 // a line of wrapped text: the Bubble face is taller than the HUD's
 static int hud_lh(void)
 {
@@ -10,7 +18,7 @@ static int hud_lh(void)
 // s in capitals wrapped to max_w: lines [first, first + rows) are drawn, the first centred on cy. Returns the lines
 static int hud_wrap(int px, int x, int cy, int lh, const char *s, color_t c, int max_w, int first, int rows)
 {
-	static char line[64], up[64];
+	static HUD_SCRATCH char line[64], up[64];
 	const hud_face_t *fc = &hud_faces[hud_face(px)];
 	int n = 0;
 	while (s != NULL && *s) {
@@ -51,8 +59,8 @@ static __attribute__((noinline)) void hud_list_text(const radio_view_t *v, const
 {
 	bool sm = hud_small();
 	int w = gfx_width(), bot = HUD_BAR_Y - 2, lh = hud_lh(), rowh = sm ? (BUB_ON() ? 14 : 12) : 26;
-	static char tt[48], label[48], val[32];
-	static ui_item_t it;
+	static HUD_SCRATCH char tt[48], label[48], val[32];
+	static HUD_SCRATCH ui_item_t it;
 	hud_clear();
 	hud_strip(v, s);
 	const char *title = l->header != NULL ? l->header : l->name != NULL ? l->name : l->prefix;
@@ -142,7 +150,7 @@ static __attribute__((noinline)) int hud_page(const radio_view_t *v, const ui_st
 {
 	bool sm = hud_small();
 	int w = gfx_width(), lh = hud_lh();
-	static char tt[40];
+	static HUD_SCRATCH char tt[40];
 	hud_clear();
 	hud_strip(v, s);
 	hud_upper(tt, sizeof tt, title != NULL ? title : "");
@@ -186,7 +194,7 @@ static __attribute__((noinline)) void hud_banner(const ui_state_t *s)
 	cy += (nt + nx) * lh;
 	hud_text(px, x0 + 5, cy, act, hc.dim, HL, tw - 30);
 	if (!bn->hold) {
-		static char sec[8];
+		static HUD_SCRATCH char sec[8];
 		sbuf_t b;
 		sb_init(&b, sec, sizeof sec);
 		uint32_t left = (int32_t)(bn->until_ms - s->now_ms) > 0 ? bn->until_ms - s->now_ms : 0;
@@ -208,7 +216,7 @@ static __attribute__((noinline)) void hud_volbar(const ui_state_t *s, bool top)
 {
 	bool sm = hud_small();
 	int w = gfx_width(), y = top ? HUD_PAD : HUD_BAR_Y, h = top ? HUD_STRIP_H : HUD_BAR_H, cy = y + h / 2 - 1;
-	static char num[4];
+	static HUD_SCRATCH char num[4];
 	sbuf_t b;
 	sb_init(&b, num, sizeof num);
 	sb_u32(&b, (uint32_t)s->volbar, 1);
@@ -223,7 +231,7 @@ static __attribute__((noinline)) void hud_volume(const radio_view_t *v, const ui
 {
 	bool sm = hud_small();
 	int w = gfx_width();
-	static char num[8];
+	static HUD_SCRATCH char num[8];
 	sbuf_t b;
 	sb_init(&b, num, sizeof num);
 	if (s->volume)
@@ -245,7 +253,7 @@ static __attribute__((noinline)) void hud_notice(const radio_view_t *v, const ui
 {
 	bool sm = hud_small();
 	int w = gfx_width(), x0 = HUD_PAD, bw = w - 2 * HUD_PAD, y = HUD_BODY_Y, h = HUD_BAR_Y - 2 - y;
-	static char up[48];
+	static HUD_SCRATCH char up[48];
 	hud_clear();
 	hud_strip(v, s);
 	hu_panel(x0, y, bw, h, sm ? 7 : 12, HU_TL | HU_BR, hc.panel, c, 2);
@@ -263,7 +271,7 @@ static __attribute__((noinline)) void hud_notice(const radio_view_t *v, const ui
 // ---- the pages that draw themselves (signal graph, trim, APRS scope, typing): the same strip, title band and keys
 static __attribute__((noinline)) int hud_top(const radio_view_t *v, const ui_state_t *s, const char *prefix, const char *name)
 {
-	static char t[40], r[24];
+	static HUD_SCRATCH char t[40], r[24];
 	const char *title = prefix != NULL ? prefix : name != NULL ? name : "";
 	const char *right = prefix != NULL ? name : NULL;
 	hud_upper(t, sizeof t, title);
@@ -279,7 +287,7 @@ static __attribute__((noinline)) int hud_top(const radio_view_t *v, const ui_sta
 
 static __attribute__((noinline)) void hud_hint(const char *text)
 {
-	static char alt[64], named[64], up[64];
+	static HUD_SCRATCH char alt[64], named[64], up[64];
 	bool more = true;
 	int w = gfx_width(), px = hud_small() ? 9 : 11;
 	for (int level = 0; more; level++) {
@@ -321,7 +329,7 @@ static bool hud_labels(void)
 
 int ui_label_w(const font_t *f, const char *s)
 {
-	static char up[48];
+	static HUD_SCRATCH char up[48];
 	if (!hud_labels())
 		return gfx_text_width(f, s);
 	hud_upper(up, sizeof up, s);
@@ -331,7 +339,7 @@ int ui_label_w(const font_t *f, const char *s)
 // gfx_text in the HUD font (same place: x, and y the top of a line of f)
 void ui_label(const font_t *f, int x, int y, const char *s, color_t c)
 {
-	static char up[48];
+	static HUD_SCRATCH char up[48];
 	if (!hud_labels()) {
 		gfx_text(f, x, y, s, c);
 		return;
