@@ -571,7 +571,7 @@ index 96adba3e..e0aca2fa 100644
  	.latch = latch,
  	.battery_mv = battery_mv,
 diff --git a/boards/dm32/radio_dm32.c b/boards/dm32/radio_dm32.c
-index 18796a3b..a70a291b 100644
+index 18796a3b..c2dc9d57 100644
 --- a/boards/dm32/radio_dm32.c
 +++ b/boards/dm32/radio_dm32.c
 @@ -8,7 +8,11 @@
@@ -856,7 +856,7 @@ index 18796a3b..a70a291b 100644
 +	}
 +	vol_muted = step == 0;
 +	vol_step = (uint8_t)step;
-+	uint8_t code = hrc7000_dac_code(hrc7000_volume_db(step, RADIO_VOLUME_DEFAULT, RADIO_VOLUME_MAX, 12));
++	uint8_t code = hrc7000_dac_code(board_volume_db(step, hrc7000_volume_db(step, RADIO_VOLUME_DEFAULT, RADIO_VOLUME_MAX, 12)));
 +	if (fd.bus != NULL) {
 +		hrc7000_set_dac_gain(&modem, code);
 +	} else {
@@ -1618,15 +1618,25 @@ index 00000000..f3f25174
 +}
 diff --git a/boards/dm36/volume.h b/boards/dm36/volume.h
 new file mode 100644
-index 00000000..c1e503a1
+index 00000000..a5f376fa
 --- /dev/null
 +++ b/boards/dm36/volume.h
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,28 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 The RadioFoundry Authors
 +#ifndef BOARD_VOLUME_H
 +#define BOARD_VOLUME_H
 +#include "radio/radio.h"	// RADIO_VOLUME_MAX
++
++// DMR voice and beeps (the HR_C7000's line out): steps 1 to 8 run from the DAC's floor, -31 dB, to 0 dB, so the
++// knob turns down further than the shared -3 dB a step, which stops at -21 dB
++static int board_volume_db(unsigned step, int shared_db)
++{
++	if (step == 0 || step >= RADIO_VOLUME_DEFAULT) {
++		return shared_db;
++	}
++	return -31 + (int)((step - 1u) * 31u / (RADIO_VOLUME_DEFAULT - 1u));
++}
 +
 +// The speaker uses fine gain at DAC 1 for quiet low steps. APRS keeps the DAC curve its decoder was tuned on.
 +static uint16_t board_volume_fm(unsigned step, bool aprs)
