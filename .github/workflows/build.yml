@@ -36,7 +36,7 @@ jobs:
           csky-elf-gcc --version | head -1
           # reference test: the base firmware, unmodified, at a later commit
           git init -q ref && cd ref
-          git fetch -q --depth=1 "$(grep '^url=' ../base.lock | cut -d= -f2-)" 60aa479bb8074d82286bb1ef23589a455b39c98c
+          git fetch -q --depth=1 https://github.com/RadioFoundry/RadioFoundry.git 60aa479bb8074d82286bb1ef23589a455b39c98c
           git checkout -q --detach FETCH_HEAD
           git submodule update --init --depth=1 third_party/FreeRTOS-Kernel
           make -j4 BOARD=dm36 all
