@@ -571,7 +571,7 @@ index 96adba3e..e0aca2fa 100644
  	.latch = latch,
  	.battery_mv = battery_mv,
 diff --git a/boards/dm32/radio_dm32.c b/boards/dm32/radio_dm32.c
-index 18796a3b..3e22cc07 100644
+index 18796a3b..a70a291b 100644
 --- a/boards/dm32/radio_dm32.c
 +++ b/boards/dm32/radio_dm32.c
 @@ -8,7 +8,11 @@
@@ -819,7 +819,19 @@ index 18796a3b..3e22cc07 100644
  	hrc_irq_restore(s);
  }
  #endif
-@@ -893,10 +970,46 @@ static void rx_gate(void)
+@@ -880,7 +957,11 @@ static void amp(uint8_t who, bool on)
+ 	static uint8_t users;
+ 	uint32_t s = hrc_irq_save();
+ 	users = on ? (uint8_t)(users | who) : (uint8_t)(users & ~who);
++#ifdef BOARD_VOLUME_HEADER
++	hrc_pin_write(PIN_AMP_EN, users != 0 && !vol_muted);	// knob at zero: DMR voice and beeps are silent too
++#else
+ 	hrc_pin_write(PIN_AMP_EN, users != 0);
++#endif
+ 	hrc_irq_restore(s);
+ }
+ 
+@@ -893,10 +974,46 @@ static void rx_gate(void)
  	}
  }
  
@@ -866,7 +878,7 @@ index 18796a3b..3e22cc07 100644
  	if (!on) {
  		amp(AMP_RADIO, false);	// before the source switch, so the switch doesn't click
  	}
-@@ -919,7 +1032,7 @@ static void ring_play(void)
+@@ -919,7 +1036,7 @@ static void ring_play(void)
  
  // Speaker PCM (a beep, DMR voice): the codec plays the CPU's samples from the prompt FIFO, the speaker listens to the
  // codec, and the amplifier stays on for it whatever the squelch does. The modem's own FM playback is not used
@@ -875,7 +887,7 @@ index 18796a3b..3e22cc07 100644
  {
  	uint32_t s = hrc_irq_save();	// the AUDIO_CONTROL shadow is shared with the audio task
  	if (on != pcm_on) {
-@@ -1080,7 +1193,10 @@ const hal_radio_t dm32_radio = {
+@@ -1080,7 +1197,10 @@ const hal_radio_t dm32_radio = {
  #if CONFIG_DSTAR
  	.dstar_mic_preamp_q8 = 512u,	// +6 dB for the quiet microphone PCM path
  #endif
