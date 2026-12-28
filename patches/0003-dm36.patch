@@ -2084,7 +2084,7 @@ index fee12125..4c67eb5d 100644
  		bool focus = i == s->quick_focus, edit = focus && s->quick_edit;
  		int x = x0 + (i % 3) * cw, yy = y + (i / 3) * ch, ww = i % 3 == 2 ? bw - 2 * cw : cw - 2;
 diff --git a/core/ui/hud_ui.inc b/core/ui/hud_ui.inc
-index 04566b8d..f93d8532 100644
+index 04566b8d..7d2a8e77 100644
 --- a/core/ui/hud_ui.inc
 +++ b/core/ui/hud_ui.inc
 @@ -32,6 +32,7 @@ static struct {
@@ -2261,7 +2261,90 @@ index 04566b8d..f93d8532 100644
  		return true;
  	}
  	if (hp.shown && hud_pop_context(&ui_st)) {
-@@ -3187,8 +3234,30 @@ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
+@@ -2944,7 +2991,9 @@ bool hud_home_key(const input_event_t *ev, const radio_view_t *v)
+ 		hp.cmd = false;
+ 		return true;
+ 	case ACT_DIGIT_3:
+-#if CONFIG_SATELLITE_TLE
++#if HUD_CMD_NO_SKY
++		ui_push(SCR_LOGBOOK, 0);
++#elif CONFIG_SATELLITE_TLE
+ 		ui_push(SCR_SATSEL, 0);
+ #else
+ 		ui_toast("Sat Track: not in this build");
+@@ -3148,6 +3197,42 @@ static int hud_cmd_sat(char *s1, size_t n1, char *s2, size_t n2)
+ #endif
+ }
+ 
++// A radio with neither GPS nor the satellite tracker (the DM-36): Last Heard and Buddies take the position and pass
++// tiles, and the Logbook takes key 3
++#define HUD_CMD_NO_SKY	(!CONFIG_GPS && !CONFIG_SATELLITE_TLE)
++
++#if HUD_CMD_NO_SKY
++static void hud_cmd_calls(int x0, int y, int half, int bw)
++{
++	static char who[24], when[40], count[8];
++	const ui_logbook_t *e = ui_logbook_get(0);
++	sbuf_t b;
++	if (e != NULL) {
++		hud_upper(who, sizeof who, e->who);
++		uint32_t min = (hal_millis() - e->ms) / 60000u;
++		sb_init(&b, when, sizeof when);
++		if (min == 0) {
++			sb_str(&b, "JUST NOW");
++		} else {
++			if (min >= 60u) {
++				sb_u32(&b, min / 60u, 1);
++				sb_chr(&b, 'H');
++			}
++			sb_u32(&b, min % 60u, 1);
++			sb_str(&b, "M AGO");
++		}
++	} else {
++		str_copy(who, sizeof who, "--");
++		str_copy(when, sizeof when, "NO CALLS YET");
++	}
++	hud_cmd_tile(x0, y, half + 1, 58, "LAST HEARD", who, e != NULL ? hc.white : hc.dim, when, HU_TL | HU_BR);
++	uint8_t n = hud_buddy_count();
++	sb_init(&b, count, sizeof count);
++	sb_u32(&b, n, 1);
++	hud_cmd_tile(x0 + half - 1, y, bw - half + 1, 58, "BUDDIES", count, n ? hc.white : hc.dim, "KEY 5", HU_TR | HU_BL);
++}
++#endif
++
+ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
+ {
+ 	int w = gfx_width();
+@@ -3165,6 +3250,9 @@ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
+ 	hud_cmd_channel(v, s, 1, x0 + half - 1, y, bw - half + 1, 64);
+ 	y += 66;
+ 
++#if HUD_CMD_NO_SKY
++	hud_cmd_calls(x0, y, half, bw);
++#else
+ 	// position and satellite
+ 	static char g1[24], g2[24], s1[24], s2[24];
+ 	int gk = hud_cmd_gps(g1, sizeof g1, g2, sizeof g2);
+@@ -3172,13 +3260,18 @@ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
+ 	int sk = hud_cmd_sat(s1, sizeof s1, s2, sizeof s2);
+ 	hud_cmd_tile(x0 + half - 1, y, bw - half + 1, 58, "SAT PASS", s1, sk == 2 ? hc.rx : sk == 1 ? hc.white : hc.line, s2,
+ 		     HU_TR | HU_BL);
++#endif
+ 	y += 60;
+ 
+ 	// the shortcuts
+ 	int kh = (HUD_BAR_Y - 2 - y) / 2;
+ 	hud_cmd_key(x0, y, half + 1, kh, '1', "RADIO", "VIEW", true);
+ 	hud_cmd_key(x0 + half - 1, y, bw - half + 1, kh, '2', "SCAN", s->scanning ? "ON" : "START", true);
++#if HUD_CMD_NO_SKY
++	hud_cmd_key(x0, y + kh, half + 1, kh, '3', "LOGBOOK", "CALLS", true);
++#else
+ 	hud_cmd_key(x0, y + kh, half + 1, kh, '3', "SAT TRK", CONFIG_SATELLITE_TLE ? "PASSES" : "NOT BUILT", CONFIG_SATELLITE_TLE);
++#endif
+ 	hud_cmd_key(x0 + half - 1, y + kh, bw - half + 1, kh, '4', "SCOPE", "1.2 MHZ", true);
+ 	hud_keys(s, "MENU", "BACK");
+ }
+@@ -3187,8 +3280,30 @@ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
  
  // The Incoming RX window: the call sign, the name and ID beside the S-meter, then the station's location across the
  // whole window (on two lines when it is long) and the talkgroup. HOLD and CLOSE are the soft keys
@@ -2292,7 +2375,7 @@ index 04566b8d..f93d8532 100644
  	int w = gfx_width();
  	int x0 = HUD_PAD + 4, bw = w - 2 * x0, y0 = HUD_BODY_Y + 8, h = HUD_BAR_Y - 6 - y0;
  	gfx_fill(x0 - 4, y0 - 5, bw + 8, h + 9, hc.bg);
-@@ -3270,8 +3339,37 @@ static bool __attribute__((noinline)) hsm_home(const radio_view_t *v, const ui_s
+@@ -3270,8 +3385,37 @@ static bool __attribute__((noinline)) hsm_home(const radio_view_t *v, const ui_s
  static bool __attribute__((noinline)) hsm_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l);
  static bool __attribute__((noinline)) hsm_quick(const radio_view_t *v, const ui_state_t *s);
  
@@ -2330,7 +2413,7 @@ index 04566b8d..f93d8532 100644
  	if (!hud_active() || !hud_home_ok(v))
  		return false;
  	if (hud_small())
-@@ -3411,12 +3509,18 @@ static void hud_icon(int kind, int cx, int cy, color_t c)
+@@ -3411,12 +3555,18 @@ static void hud_icon(int kind, int cx, int cy, color_t c)
  	}
  }
  
@@ -2351,7 +2434,7 @@ index 04566b8d..f93d8532 100644
  	if (hud_small())
  		return hsm_list(v, s, l);	// in either look
  	if (!hud_drawn())
-@@ -3710,3 +3814,5 @@ static bool hud_splash(const char *board_name, const char *line1, const char *li
+@@ -3710,3 +3860,5 @@ static bool hud_splash(const char *board_name, const char *line1, const char *li
  }
  
  #include "hud_small.inc"
