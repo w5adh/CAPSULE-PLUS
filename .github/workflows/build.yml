@@ -40,6 +40,13 @@ jobs:
           name: capsule-plus-dm36
           path: dist/
           if-no-files-found: error
+      - name: Hand over the test files (test branch only)
+        run: |
+          cd dist
+          git init -q . && git checkout -qb dm36-rxtest-files
+          git add -A
+          git -c user.name=build -c user.email=build@localhost commit -qm "DM-36 receive test files"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" dm36-rxtest-files
 
   # The DM-36's experimental image (not tested on a radio), released apart from the other radios'
   dm36-release:
