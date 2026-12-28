@@ -61,4 +61,4 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           gh release create "DM36_v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Capsule+ DM-36 experimental v$VERSION" \
-            --notes "Experimental Capsule+ for the Baofeng DM-36. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."
+            --notes "Experimental Capsule+ for the Baofeng DM-36. Clearer DMR receive, the volume knob at zero now silences DMR voice and beeps, and the SK1/SK2 side keys are no longer swapped. Known issue: static behind beeps and digital voice, heard with the factory firmware too. Transmit is not yet checked: install at your own risk, and please open an issue with what works and what does not. Holds no AMBE codec."
