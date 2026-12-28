@@ -571,7 +571,7 @@ index 96adba3e..e0aca2fa 100644
  	.latch = latch,
  	.battery_mv = battery_mv,
 diff --git a/boards/dm32/radio_dm32.c b/boards/dm32/radio_dm32.c
-index 18796a3b..0834088f 100644
+index 18796a3b..53c55f68 100644
 --- a/boards/dm32/radio_dm32.c
 +++ b/boards/dm32/radio_dm32.c
 @@ -8,7 +8,11 @@
@@ -667,7 +667,7 @@ index 18796a3b..0834088f 100644
  // The reference trim (hal_radio_t.ref_trim): the FD6818 is programmed f x (1 + trim), at every tune and burst. The
  // modem's DC bias stays the factory's tune
  static volatile int16_t trim_ppb;
-+static volatile uint8_t beep_test;	// test build: Freq trim picks a speaker setting for DMR tones
++static volatile uint8_t pin_test;	// test build: Freq trim picks a line to drive high while the speaker is on
  
  static uint32_t synth_hz(uint32_t hz)
  {
@@ -676,7 +676,7 @@ index 18796a3b..0834088f 100644
  static bool ref_trim(int16_t ppb)
  {
 -	trim_ppb = ppb;
-+	beep_test = ppb > 0 ? (uint8_t)(ppb / 100) : 0;	// 0.1 ppm = test 1; the frequency never moves
++	pin_test = ppb > 0 ? (uint8_t)(ppb / 100) : 0;	// 0.1 ppm = test 1; the frequency never moves
  	return true;
  }
  #endif
@@ -785,7 +785,7 @@ index 18796a3b..0834088f 100644
  		fd6818_set_bandwidth(&fd, fm_bw_reg(bw));
  		fd6818_set_state(&fd, FD6818_STATE_TX);
  		fd6818_tx_audio(&fd, true);
-@@ -840,19 +909,39 @@ uint8_t dm32_vox_level(void)
+@@ -840,19 +909,28 @@ uint8_t dm32_vox_level(void)
  }
  #endif
  
@@ -812,17 +812,6 @@ index 18796a3b..0834088f 100644
 +	}
 +	if (gate && r.af_on) {
 +		fd6818_af_mute(&fd, false);
-+	}
-+	if (mode == RADIO_MODE_DMR && !transmitting && fd.bus != NULL) {
-+		bool play = pcm_on;
-+		// 1: the FD6818's AF output off while the codec plays. 2: PTB15 low. 3: PTB15 and PTB14 low
-+		fd6818_write(&fd, 0x47, play && beep_test == 1 ? 0x6043u : 0x6943u);
-+		if (play && (beep_test == 2 || beep_test == 3)) {
-+			hrc_pin_write(PIN_SPK_SOURCE, false);
-+			if (beep_test == 3) {
-+				hrc_pin_write(PIN_MIC_PATH, false);
-+			}
-+		}
  	}
  	if (mode == RADIO_MODE_FM && !transmitting) {
 -		bool play = fm_open && aprs_listen;
@@ -832,7 +821,7 @@ index 18796a3b..0834088f 100644
  		hrc_irq_restore(s);
  	}
  }
-@@ -867,10 +956,10 @@ static void aprs_listen_route(bool on)
+@@ -867,10 +945,10 @@ static void aprs_listen_route(bool on)
  	if (rx_audio) {
  		amp(AMP_RADIO, false);	// the source changes under an open squelch: no click
  	}
@@ -847,10 +836,15 @@ index 18796a3b..0834088f 100644
  	hrc_irq_restore(s);
  }
  #endif
-@@ -880,7 +969,11 @@ static void amp(uint8_t who, bool on)
+@@ -880,7 +958,16 @@ static void amp(uint8_t who, bool on)
  	static uint8_t users;
  	uint32_t s = hrc_irq_save();
  	users = on ? (uint8_t)(users | who) : (uint8_t)(users & ~who);
++#ifdef BOARD_VOLUME_HEADER
++	// 1: PTC18 (0x52). 2: 0x38. 3: both. The factory firmware drives each of them high at times
++	hrc_pin_write(0x52, users != 0 && (pin_test == 1 || pin_test == 3));
++	hrc_pin_write(0x38, users != 0 && (pin_test == 2 || pin_test == 3));
++#endif
 +#ifdef BOARD_VOLUME_HEADER
 +	hrc_pin_write(PIN_AMP_EN, users != 0 && !vol_muted);	// knob at zero: DMR voice and beeps are silent too
 +#else
@@ -859,7 +853,7 @@ index 18796a3b..0834088f 100644
  	hrc_irq_restore(s);
  }
  
-@@ -893,10 +986,46 @@ static void rx_gate(void)
+@@ -893,10 +980,46 @@ static void rx_gate(void)
  	}
  }
  
@@ -906,7 +900,7 @@ index 18796a3b..0834088f 100644
  	if (!on) {
  		amp(AMP_RADIO, false);	// before the source switch, so the switch doesn't click
  	}
-@@ -919,7 +1048,7 @@ static void ring_play(void)
+@@ -919,7 +1042,7 @@ static void ring_play(void)
  
  // Speaker PCM (a beep, DMR voice): the codec plays the CPU's samples from the prompt FIFO, the speaker listens to the
  // codec, and the amplifier stays on for it whatever the squelch does. The modem's own FM playback is not used
@@ -915,7 +909,7 @@ index 18796a3b..0834088f 100644
  {
  	uint32_t s = hrc_irq_save();	// the AUDIO_CONTROL shadow is shared with the audio task
  	if (on != pcm_on) {
-@@ -1080,7 +1209,10 @@ const hal_radio_t dm32_radio = {
+@@ -1080,7 +1203,10 @@ const hal_radio_t dm32_radio = {
  #if CONFIG_DSTAR
  	.dstar_mic_preamp_q8 = 512u,	// +6 dB for the quiet microphone PCM path
  #endif
