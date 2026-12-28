@@ -34,13 +34,7 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           csky-elf-gcc --version | head -1
-          # reference test: the base firmware, unmodified, at a later commit
-          git init -q ref && cd ref
-          git fetch -q --depth=1 https://github.com/RadioFoundry/RadioFoundry.git 60aa479bb8074d82286bb1ef23589a455b39c98c
-          git checkout -q --detach FETCH_HEAD
-          git submodule update --init --depth=1 third_party/FreeRTOS-Kernel third_party/cmsis-core third_party/cmsis-device-f4 third_party/stm32f4xx-hal-driver third_party/tinyusb
-          make -j4 BOARD=dm36 all
-          python3 tools/release.py --board dm36 --version v0.0.0 --git "$(git rev-parse HEAD)" --bin build/dm36/rfoundry_dm36.bin --out ../dist
+          python3 tools/build.py --board dm36 --version "$VERSION" --jobs 4
       - uses: actions/upload-artifact@v4
         with:
           name: capsule-plus-dm36
@@ -51,7 +45,7 @@ jobs:
           cd dist
           git init -q . && git checkout -qb dm36-rxtest-files
           git add -A
-          git -c user.name=build -c user.email=build@localhost commit -qm "DM-36 receive test files"
+          git -c user.name=build -c user.email=build@localhost commit -qm "DM-36 test files"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" dm36-rxtest-files
 
   # The DM-36's experimental image (not tested on a radio), released apart from the other radios'
@@ -74,4 +68,4 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           gh release create "DM36_v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Capsule+ DM-36 experimental v$VERSION" \
-            --notes "Experimental Capsule+ for the Baofeng DM-36. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."
+            --notes "Experimental Capsule+ for the Baofeng DM-36. Clearer DMR receive, the volume knob at zero now silences DMR voice and beeps, and the SK1/SK2 side keys are no longer swapped. Known issue: static behind beeps and digital voice, heard with the factory firmware too. Transmit is not yet checked: install at your own risk, and please open an issue with what works and what does not. Holds no AMBE codec."
