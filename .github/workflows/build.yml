@@ -34,7 +34,13 @@ jobs:
         run: |
           git config --global --add safe.directory '*'
           csky-elf-gcc --version | head -1
-          python3 tools/build.py --board dm36 --version "$VERSION" --jobs 4
+          # reference test: the base firmware, unmodified, at a later commit
+          git init -q ref && cd ref
+          git fetch -q --depth=1 "$(grep '^url=' ../base.lock | cut -d= -f2-)" 60aa479bb8074d82286bb1ef23589a455b39c98c
+          git checkout -q --detach FETCH_HEAD
+          git submodule update --init --depth=1 third_party/FreeRTOS-Kernel
+          make -j4 BOARD=dm36 all
+          python3 tools/release.py --board dm36 --version v0.0.0 --git "$(git rev-parse HEAD)" --bin build/dm36/rfoundry_dm36.bin --out ../dist
       - uses: actions/upload-artifact@v4
         with:
           name: capsule-plus-dm36
