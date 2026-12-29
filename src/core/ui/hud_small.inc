@@ -36,7 +36,7 @@ static __attribute__((noinline)) void hsm_pane(const radio_view_t *v, const ui_s
 		hu_tag(ix, cy - 5, 13, 11, ab, 0, hc.dim, hc.dim);
 	dual_name(s, i, buf, sizeof buf);
 	hud_upper(up, sizeof up, buf);
-	int stw = hud_text(9, ix + iw, cy, tx ? "TX" : rx ? "RX" : "STBY", tx ? hc.tx : rx ? hc.rx : hc.dim, HR, 40);
+	int stw = hud_text(9, ix + iw, cy, tx ? "TX" : rx ? "RX" : HUD_ES("STBY", "ESP"), tx ? hc.tx : rx ? hc.rx : hc.dim, HR, 40);
 	hud_text(9, ix + 17, cy, up, sel ? hc.white : hc.dim, HL, iw - 17 - stw - 4);
 	int mw = 34, tw = iw - mw - 3;
 	if (rx) {
@@ -86,7 +86,7 @@ static __attribute__((noinline)) void hsm_dual(const radio_view_t *v, const ui_s
 	hud_strip(v, s);
 	hsm_pane(v, s, 0, top, ph - 1);
 	hsm_pane(v, s, 1, top + ph, ph - 1);
-	hud_keys(s, "MENU", "A/B");
+	hud_keys(s, HUD_ES("MENU", "MEN\xDA"), "A/B");
 }
 #endif
 
@@ -156,7 +156,7 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 	else
 		str_copy(buf, sizeof buf, v->ch.name);
 	hud_upper(up, sizeof up, buf);
-	int stw = hud_text(9, ix + iw, cy, tx ? "TX" : rxing ? "RX" : s->scanning ? "SCAN" : "STBY",
+	int stw = hud_text(9, ix + iw, cy, tx ? "TX" : rxing ? "RX" : s->scanning ? HUD_ES("SCAN", "SCAN") : HUD_ES("STBY", "ESP"),
 			   tx ? hc.tx : rxing ? hc.rx : hc.dim, HR, 40);
 	hud_text(9, nx, cy, up, hc.white, HL, ix + iw - stw - 4 - nx);
 	if (tx) {
@@ -164,10 +164,14 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 		hud_text(18, ix, y0 + 25, up, hc.tx, HL, iw);
 		hud_upper(up, sizeof up, l1);
 		hud_text(9, ix, y0 + 42, up, hc.white, HL, iw);
+	} else if (hud_unknown(v)) {
+		hud_text(18, ix, y0 + 24, HUD_ES("UNKNOWN", "ESTACI\xD3N"), hc.rx, HL, iw);
+		hud_text(14, ix, y0 + 39, HUD_ES("CALLER", "DESCONOCIDA"), hc.rx, HL, iw);
+		hud_text(9, ix, y0 + 50, HUD_ES("NO ID RECEIVED", "SIN ID RECIBIDO"), hc.dim, HL, iw);
 	} else if (live) {
 		hud_text(18, ix, y0 + 24, call, hc.rx, HL, iw);
 		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
-		hud_text(9, ix, y0 + 39, id_only ? "NOT IN DATABASE" : name, id_only ? hc.dim : hc.white, HL, iw);
+		hud_text(9, ix, y0 + 39, id_only ? HUD_ES("NOT IN DATABASE", "SIN REGISTRO") : name, id_only ? hc.dim : hc.white, HL, iw);
 		int fk = -1, px = 7;
 #if CONFIG_DMR
 		if (v->ch.mode == RADIO_MODE_DMR)
@@ -240,7 +244,7 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 			if (r != NULL) {
 				static char who[24];
 				sb_init(&b, who, sizeof who);
-				sb_str(&b, "LAST ");
+				sb_str(&b, HUD_ES("LAST ", "\xDALT "));
 				char *p0 = b.p;
 				for (const char *c = r->name; *c && *c != ' '; c++)
 					sb_chr(&b, *c >= 'a' && *c <= 'z' ? (char)(*c - 32) : *c);
@@ -252,16 +256,20 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 		}
 #endif
 		if (!any)
-			hud_text(9, bx, bcy, rxing ? "RECEIVING" : s->scanning ? "SCANNING" : "LISTENING", rxing ? hc.rx : hc.prim,
+			hud_text(9, bx, bcy, rxing ? HUD_ES("RECEIVING", "RECIBIENDO") : s->scanning ? HUD_ES("SCANNING", "BUSCANDO") : HUD_ES("LISTENING", "ESCUCHA"), rxing ? hc.rx : hc.prim,
 				 HL, bw - 38);
 		hsm_segs(bx + bw - 31, bcy - 2, rxing ? hsm_lvl(v->rssi_dbm) : 0, hc.rx);
 	}
-	hud_keys(s, "MENU", hud_wx_key(v) ? "WIRES-X" : "");
+	hud_keys(s, HUD_ES("MENU", "MEN\xDA"), hud_wx_key(v) ? "WIRES-X" : "");
 }
 
 // The Incoming RX window over the body: the call sign, name and ID with a small meter, the place, the talkgroup
 static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 {
+	if (hp.src == HUD_SRC_UNKNOWN) {
+		hud_popup_unknown(s);
+		return;
+	}
 	int w = gfx_width();
 	int x0 = HUD_PAD, bw = w - 2 * HUD_PAD, y0 = HUD_BODY_Y, h = HUD_BAR_Y - 2 - y0;
 	gfx_fill(0, y0 - 1, w, h + 2, hc.bg);
@@ -274,7 +282,7 @@ static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 		tags = 16;
 	}
 	if (hp.held) {
-		hu_tag(ix + iw - tags - 30, cy - 5, 30, 10, "HELD", hc.amber, 0, hc.ink);
+		hu_tag(ix + iw - tags - 30, cy - 5, 30, 10, HUD_ES("HELD", "FIJO"), hc.amber, 0, hc.ink);
 		tags += 33;
 	}
 	hu_chev(ix, cy, 5, edge);
@@ -282,17 +290,17 @@ static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 		static char nc[24];
 		sbuf_t nb;
 		sb_init(&nb, nc, sizeof nc);
-		sb_str(&nb, "NEW FLAG #");
+		sb_str(&nb, HUD_ES("NEW FLAG #", "PA\xCDS NUEVO #"));
 		sb_u32(&nb, fl_count(), 1);
 		hud_text(9, ix + 9, cy, nc, hc.amber, HL, iw - 9 - tags);
 	} else {
-		hud_text(9, ix + 9, cy, hp.buddy ? "BUDDY ON THE AIR" : "INCOMING RX", edge, HL, iw - 9 - tags);
+		hud_text(9, ix + 9, cy, hp.buddy ? HUD_ES("BUDDY ON THE AIR", "AMIGO EN EL AIRE") : HUD_ES("INCOMING RX", "RX ENTRANTE"), edge, HL, iw - 9 - tags);
 	}
 	hud_text(18, ix, y0 + 22, hp.call, hc.rx, HL, iw - 34);
 	int mr = 15, mcx = ix + iw - mr - 1, mcy = y0 + 33;
 	hu_signal(mcx, mcy, mr, 3, false, hp.live, hp.dbm, "", false);
 	bool id_only = hp.call[0] >= '0' && hp.call[0] <= '9' && !hp.name[0];
-	hud_text(9, ix, y0 + 37, id_only ? "NOT IN DATABASE" : hp.name, id_only ? hc.dim : hc.white, HL, iw - 2 * mr - 6);
+	hud_text(9, ix, y0 + 37, id_only ? HUD_ES("NOT IN DATABASE", "SIN REGISTRO") : hp.name, id_only ? hc.dim : hc.white, HL, iw - 2 * mr - 6);
 	static char idt[20], up[48];
 	sbuf_t b;
 	sb_init(&b, idt, sizeof idt);
@@ -303,17 +311,17 @@ static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 	hu_chev(ix, y0 + 60, 4, hc.amber);
 	int fk = fl_of(hp.src);	// the flag says the country: a US caller's state beside it
 	const char *st = fl_state(hp.src);
-	hud_text(9, ix + 7, y0 + 60, st != NULL ? st : fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : "LOCATION",
+	hud_text(9, ix + 7, y0 + 60, st != NULL ? st : fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : HUD_ES("LOCATION", "UBICACI\xD3N"),
 		 hc.amber, HL, iw - (fk >= 0 ? 27 : 7));
 	if (fk >= 0)
 		hud_flag(fk, ix + iw - 17, y0 + 56, 16, 11);
 	if (hp.loc[0])
 		hud_text2(11, ix, y0 + 71, 11, hp.loc, hc.white, iw);
 	else
-		hud_text(9, ix, y0 + 71, "NOT KNOWN", hc.line, HL, iw);
+		hud_text(9, ix, y0 + 71, HUD_ES("NOT KNOWN", "DESCONOCIDA"), hc.line, HL, iw);
 	hud_upper(up, sizeof up, hp.tg);
 	hud_text(9, ix + iw, y0 + h - 6, up, hc.white, HR, iw);
-	hud_keys(s, hp.held ? "FREE" : "HOLD", "CLOSE");
+	hud_keys(s, hp.held ? HUD_ES("FREE", "SOLTAR") : HUD_ES("HOLD", "FIJAR"), HUD_ES("CLOSE", "CERRAR"));
 }
 
 // The Command Center: A and B, the position and the next pass, the four shortcuts
@@ -322,7 +330,7 @@ static __attribute__((noinline)) void hsm_cmd(const radio_view_t *v, const ui_st
 	int w = gfx_width(), x0 = HUD_PAD, bw = w - 2 * HUD_PAD, half = bw / 2;
 	hud_clear();
 	hud_strip(v, s);
-	int y = hud_title(HUD_BODY_Y, "COMMAND CENTER", NULL, 0);
+	int y = hud_title(HUD_BODY_Y, HUD_ES("COMMAND CENTER", "CENTRO DE MANDO"), NULL, 0);
 	static char buf[48], up[48], g1[24], g2[24], s1[24], s2[24];
 	for (int i = 0; i < 2; i++) {
 		int x = x0 + (i ? half + 1 : 0), cw = i ? bw - half - 1 : half - 1;
@@ -337,14 +345,14 @@ static __attribute__((noinline)) void hsm_cmd(const radio_view_t *v, const ui_st
 			str_copy(buf, sizeof buf, i ? "" : v->vfo ? "VFO" : v->ch.name);
 		hu_panel(x, y, cw, 24, 4, i ? HU_TR | HU_BL : HU_TL | HU_BR, hc.panel, on && sel ? hc.amber : hc.line, on && sel ? 2 : 1);
 		hu_tag(x + 3, y + 3, 11, 9, i ? "B" : "A", on && sel ? hc.amber : 0, hc.dim, on && sel ? hc.ink : hc.dim);
-		hud_text(9, x + 17, y + 7, on ? (sel ? "ACTIVE" : "STBY") : "OFF", on && sel ? hc.amber : hc.dim, HL, cw - 20);
-		hud_upper(up, sizeof up, on ? buf : "PRESS SK2");
+		hud_text(9, x + 17, y + 7, on ? (sel ? HUD_ES("ACTIVE", "ACTIVO") : HUD_ES("STBY", "ESP")) : HUD_ES("OFF", "NO"), on && sel ? hc.amber : hc.dim, HL, cw - 20);
+		hud_upper(up, sizeof up, on ? buf : HUD_ES("PRESS SK2", "PULSA SK2"));
 		hud_text(9, x + 3, y + 18, up, on ? (sel ? hc.white : hc.dim) : hc.line, HL, cw - 6);
 	}
 	y += 26;
 	int gk = hud_cmd_gps(g1, sizeof g1, g2, sizeof g2);
 	int sk = hud_cmd_sat(s1, sizeof s1, s2, sizeof s2);
-	const char *lab[2] = { "GPS", "PASS" }, *val[2] = { g1, s1 };
+	const char *lab[2] = { "GPS", HUD_ES("PASS", "PASO") }, *val[2] = { g1, s1 };
 	color_t vc[2] = { gk == 2 ? hc.white : gk == 1 ? hc.amber : hc.dim, sk == 2 ? hc.rx : sk == 1 ? hc.white : hc.line };
 	for (int i = 0; i < 2; i++) {
 		int x = x0 + (i ? half + 1 : 0), cw = i ? bw - half - 1 : half - 1;
@@ -353,7 +361,7 @@ static __attribute__((noinline)) void hsm_cmd(const radio_view_t *v, const ui_st
 		hud_text(11, x + 3, y + 17, val[i], vc[i], HL, cw - 6);
 	}
 	y += 26;
-	static const char *const keys[4] = { "RADIO", "SCAN", "SAT", "SCOPE" };
+	static const char *const keys[4] = { "RADIO", HUD_ES("SCAN", "SCAN"), "SAT", HUD_ES("SCOPE", "ESPECTRO") };
 	int kh = (HUD_BAR_Y - 2 - y) / 2, kw = half - 1;
 	for (int k = 0; k < 4; k++) {
 		int x = x0 + (k & 1 ? half + 1 : 0), yy = y + (k >> 1) * kh;
@@ -365,7 +373,7 @@ static __attribute__((noinline)) void hsm_cmd(const radio_view_t *v, const ui_st
 		hud_text(9, x + 7, yy + kh / 2, d, hc.ink, HC, 10);
 		hud_text(9, x + 16, yy + kh / 2, live ? keys[k] : "--", live ? hc.white : hc.line, HL, kw - 18);
 	}
-	hud_keys(s, "MENU", "BACK");
+	hud_keys(s, HUD_ES("MENU", "MEN\xDA"), HUD_ES("BACK", "ATR\xC1S"));
 }
 
 // Home on the small screen: the Command Center, dual watch or single watch, with the Incoming RX window over it
@@ -395,7 +403,7 @@ static __attribute__((noinline)) bool hsm_list(const radio_view_t *v, const ui_s
 	hud_strip(v, s);
 	const char *title = l->name != NULL ? l->name : l->prefix;
 	if ((title == NULL || !title[0]) && ui_frame()->scr == SCR_HUB)
-		title = "MAIN MENU";
+		title = HUD_ES("MAIN MENU", "MEN\xDA PRINCIPAL");
 	static char tt[40], label[48], val[48], nb[6];
 	if (title != NULL && title[0]) {
 		hud_upper(tt, sizeof tt, title);
@@ -440,7 +448,7 @@ static __attribute__((noinline)) bool hsm_list(const radio_view_t *v, const ui_s
 		else
 			sb_u32(&b, i + 1u, 2);
 		int cy = y + (rowh - 2) / 2;
-		int nw = hud_text(9, HUD_PAD + 4, cy, nb, focus ? hc.ink : hc.prim, HL, 18) + 5;
+		int nw = hud_text(9, HUD_PAD + 4, cy, nb, focus ? hc.ink : hc.prim, HL, 28) + 5;
 		hud_upper(label, sizeof label, it.label);
 		hud_upper(val, sizeof val, it.value);
 		int vw = 0;
@@ -456,7 +464,7 @@ static __attribute__((noinline)) bool hsm_list(const radio_view_t *v, const ui_s
 		}
 		hud_text(11, HUD_PAD + 4 + nw, cy, label, fg, HL, w - 2 * HUD_PAD - 8 - nw - vw);
 	}
-	hud_keys(s, "OK", "BACK");
+	hud_keys(s, "OK", HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 	return true;
 }
@@ -470,7 +478,7 @@ static __attribute__((noinline)) bool hsm_quick(const radio_view_t *v, const ui_
 	hud_strip(v, s);
 	int cw = (bw + 2) / 3, ch = (bot - y) / 3;
 	for (int i = 0; i < UI_QUICK_TILES; i++) {
-		static char label[64], value[24], up[64], shown[32];
+		static HUD_SCRATCH char label[64], value[24], up[64], shown[32];
 		bool ok = ui_quick_tile(i, v, s, label, sizeof label, value, sizeof value);
 		bool focus = i == s->quick_focus, edit = focus && s->quick_edit;
 		int x = x0 + (i % 3) * cw, yy = y + (i / 3) * ch, ww = i % 3 == 2 ? bw - 2 * cw : cw - 2;
@@ -489,7 +497,7 @@ static __attribute__((noinline)) bool hsm_quick(const radio_view_t *v, const ui_
 		hud_upper(up, sizeof up, shown);
 		hud_text(11, x + ww / 2, yy + ch - 12, up, focus ? hc.ink : ok ? hc.white : hc.line, HC, ww - 4);
 	}
-	hud_keys(s, "OK", "BACK");
+	hud_keys(s, "OK", HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 	return true;
 }
@@ -514,7 +522,7 @@ static __attribute__((noinline)) bool hsm_splash(const char *board_name, const c
 	static char pill[24];
 	const char *ver = CAPSULE_PLUS_VERSION;
 	if (strcmp(ver, "dev") == 0)
-		str_copy(pill, sizeof pill, "TEST BUILD");
+		str_copy(pill, sizeof pill, HUD_ES("TEST BUILD", "PRUEBA"));
 	else {	// just the version: "BUILD V1.3.4" is wider than the room beside the mark, and was cut to "V1.."
 		sbuf_t b;
 		sb_init(&b, pill, sizeof pill);
@@ -564,7 +572,7 @@ static __attribute__((noinline)) void hsm_scope(const radio_view_t *v, const ui_
 		sb_u32(&b, span / 1000u, 1);
 		sb_str(&b, " KHZ");
 	}
-	int y = hud_title(HUD_BODY_Y, "SCOPE", t1, hc.prim);
+	int y = hud_title(HUD_BODY_Y, HUD_ES("SCOPE", "ESPECTRO"), t1, hc.prim);
 	if (sc->on && sc->sweep != hsc.sweep) {
 		hsc.sweep = sc->sweep;
 		memmove(hsc.fall[1], hsc.fall[0], sizeof hsc.fall - sizeof hsc.fall[0]);
@@ -625,8 +633,8 @@ static __attribute__((noinline)) void hsm_scope(const radio_view_t *v, const ui_
 	hu_panel(x0, y, bw, bh, 4, HU_TR | HU_BL, hc.panel, hc.prim, 1);
 	int ix = x0 + 4, iw = bw - 8;
 	if (!sc->on) {
-		hud_text(11, ix, cy, "PAUSED", hc.amber, HL, iw / 2);
-		hud_text(9, ix + iw, cy, "OK: SWEEP", hc.dim, HR, iw / 2);
+		hud_text(11, ix, cy, HUD_ES("PAUSED", "EN PAUSA"), hc.amber, HL, iw / 2);
+		hud_text(9, ix + iw, cy, HUD_ES("OK: SWEEP", "OK: BARRER"), hc.dim, HR, iw / 2);
 	} else if (pk >= 0) {
 		int kw = hud_text(9, ix, cy, "PK", hc.amber, HL, 20) + 4;
 		hud_mhz(t2, sizeof t2, lo + (uint32_t)pk * step, false);
@@ -634,8 +642,8 @@ static __attribute__((noinline)) void hsm_scope(const radio_view_t *v, const ui_
 		int8_t d = sc->dbm[pk];
 		hsm_segs(ix + iw - 31, cy - 2, hu_level(d) * 8 / 20, hc.prim);
 	} else {
-		hud_text(11, ix, cy, "SWEEPING", hc.dim, HL, iw);
+		hud_text(11, ix, cy, HUD_ES("SWEEPING", "BARRIENDO"), hc.dim, HL, iw);
 	}
-	hud_keys(s, sc->on ? "TUNE" : "SWEEP", "BACK");
+	hud_keys(s, sc->on ? HUD_ES("TUNE", "SINTON") : HUD_ES("SWEEP", "BARRER"), HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 }

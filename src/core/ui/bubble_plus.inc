@@ -98,7 +98,7 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 	if (st == RS_IDLE && s->dual.on && s->dual.rx != UI_DUAL_NONE)
 		rx = true;
 #endif
-	const char *word = tx ? "TX" : rx ? "RX" : st == RS_TX_DENIED ? "NO TX" : s->scanning ? "SCAN" : "IDLE";
+	const char *word = tx ? "TX" : rx ? "RX" : st == RS_TX_DENIED ? HUD_ES("NO TX", "SIN TX") : s->scanning ? HUD_ES("SCAN", "SCAN") : HUD_ES("IDLE", "LIBRE");
 	int px = HUD_PAD + 3;
 	if (tx || rx)
 		cu_bubble_fill(px, y + 2, 34, h - 4, (h - 4) / 2, tx ? CU_TXC : CU_RXC);
@@ -161,7 +161,7 @@ static void bub_bar(const ui_state_t *s, const char *left, const char *mid, cons
 	if (s->restricted && ui_frame()->scr == SCR_HOME) {	// Restricted Mode, as hud_keys
 		left = "FAVS";
 		mid = "";
-		right = "LOCKED";
+		right = HUD_ES("LOCKED", "BLOQUEADO");
 	}
 	if (hud_small()) {
 		bub_bar_small(s, left, right);
