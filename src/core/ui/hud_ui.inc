@@ -189,6 +189,15 @@ typedef struct {
 } hud_face_t;
 #include "fonts/michroma.inc"
 
+// The words these screens write themselves: their Spanish in a Spanish build
+#if CONFIG_LANG_ONLY_ES || CONFIG_LANG_DEFAULT_ES
+#define HUD_ES(en, es)	es
+#define HUD_ACCENTS	1
+#else
+#define HUD_ES(en, es)	en
+#define HUD_ACCENTS	0
+#endif
+
 // Text buffers that are written before every use can sit in the radio's spare UI memory, where it has some (the DM-32's
 // main RAM has a few dozen bytes to spare)
 #ifdef UI_RECENT_SECTION
@@ -248,6 +257,27 @@ static color_t hud_mix(color_t fg, color_t bg, unsigned a)
 	return (color_t)((r << 11) | (g << 5) | b);
 }
 
+// the acute, tilde or diaeresis over a Latin-1 capital or small letter, centred on cx above the capitals
+static void hud_accent(const hud_face_t *fc, int cx, int base, uint8_t ch, color_t c)
+{
+	uint8_t l = (uint8_t)(ch | 0x20u);
+	int u = fc->cap >= 16 ? 2 : 1, y = base - fc->cap - 2 * u - 1;
+	if (ch < 0xC0u)
+		return;
+	if (l == 0xE1u || l == 0xE9u || l == 0xEDu || l == 0xF3u || l == 0xFAu) {
+		gfx_fill(cx, y, u + 1, u, c);
+		gfx_fill(cx - u, y + u, u + 1, u, c);
+	} else if (l == 0xF1u) {
+		gfx_fill(cx - 2 * u, y + u, u, u, c);
+		gfx_fill(cx - u, y, 2 * u, u, c);
+		gfx_fill(cx + u, y + u, u, u, c);
+		gfx_fill(cx + 2 * u, y, u, u, c);
+	} else if (l == 0xFCu) {
+		gfx_fill(cx - 2 * u, y, u, u, c);
+		gfx_fill(cx + u, y, u, u, c);
+	}
+}
+
 static void hud_draw(const hud_face_t *fc, int x, int base, const char *s, color_t c)
 {
 	for (; *s; s++) {
@@ -273,6 +303,8 @@ static void hud_draw(const hud_face_t *fc, int x, int base, const char *s, color
 					gfx_pixel(xx, yy, hud_mix(c, gfx_get_pixel(xx, yy), a));
 			}
 		}
+		if (HUD_ACCENTS)
+			hud_accent(fc, x + g->xoff + g->w / 2, base, (uint8_t)*s, c);
 		x += g->adv;
 	}
 }
@@ -635,9 +667,9 @@ static void hu_signal(int cx, int cy, int r, int thick, bool tx, bool rx, int16_
 		}
 		hud_text(hs(14), cx, cy - (big ? 6 : 0), su, hc.tx, HC, in);
 		if (big)
-			hud_text(hs(11), cx, cy + 8, tot ? "LEFT" : "ON AIR", hc.dim, HC, in);
+			hud_text(hs(11), cx, cy + 8, tot ? HUD_ES("LEFT", "QUEDA") : HUD_ES("ON AIR", "AL AIRE"), hc.dim, HC, in);
 		if (big)
-			hud_text(hs(11), cx, cy + r - 2, "TX TIMER", hc.dim, HC, 2 * r);
+			hud_text(hs(11), cx, cy + r - 2, HUD_ES("TX TIMER", "TIEMPO TX"), hc.dim, HC, 2 * r);
 		return;
 	}
 	hu_ring(cx, cy, r, thick, 20, tx ? 20 : rx ? hu_level(dbm) : 0, tx ? hc.tx : hc.rx, big);
@@ -663,7 +695,7 @@ static void hu_signal(int cx, int cy, int r, int thick, bool tx, bool rx, int16_
 		hud_text(hs(14), cx, cy - (big ? 6 : 0), "--", hc.dim, HC, in);
 	}
 	if (big)
-		hud_text(hs(11), cx, cy + r - 2, "SIGNAL", hc.dim, HC, 2 * r);
+		hud_text(hs(11), cx, cy + r - 2, HUD_ES("SIGNAL", "NIVEL"), hc.dim, HC, 2 * r);
 }
 
 // ---- the status strip and the key bar -------------------------------------------------------------------------------
@@ -693,7 +725,7 @@ static void hud_strip(const radio_view_t *v, const ui_state_t *s)
 	const char *word = TR(TOP_STATE_IDLE, "IDLE");
 	color_t fill = 0, ink = hc.prim;
 	if (st == RS_IDLE && s->scanning)
-		word = "SCAN";
+		word = HUD_ES("SCAN", "SCAN");
 	if (st == RS_RX) {
 		word = "RX";
 		fill = hc.rx;
@@ -703,7 +735,7 @@ static void hud_strip(const radio_view_t *v, const ui_state_t *s)
 		fill = hc.tx;
 		ink = hc.white;
 	} else if (st == RS_TX_DENIED) {
-		word = "NO TX";
+		word = HUD_ES("NO TX", "SIN TX");
 		fill = hc.amber;
 		ink = hc.ink;
 	}
@@ -715,7 +747,7 @@ static void hud_strip(const radio_view_t *v, const ui_state_t *s)
 	}
 #endif
 	int px = HUD_PAD + (sm ? 3 : 7);
-	int tagw = st == RS_TX_DENIED ? (sm ? 46 : 66) : sm ? 36 : 50;	// "NO TX" is the widest
+	int tagw = (st == RS_TX_DENIED ? (sm ? 46 : 66) : sm ? 36 : 50) + (HUD_ACCENTS ? (sm ? 10 : 8) : 0);		// "NO TX" is the widest
 	hu_tag(px, cy - (sm ? 5 : 9), tagw, sm ? 11 : 18, word, fill, hc.prim, ink);
 	int x = px + tagw + (sm ? 4 : 8);
 	// right, right to left: the battery, the signal bars
@@ -745,7 +777,7 @@ static void hud_strip(const radio_view_t *v, const ui_state_t *s)
 #endif
 	x += hud_text(hs(14), x, cy, mon ? "DMON" : mode_word(v), mon ? hc.amber : hc.white, HL, room - x) + (sm ? 4 : 8);
 	if (s->locked && x + 30 < room)
-		x += hud_text(hs(11), x, cy, "LOCK", hc.amber, HL, room - x) + 6;
+		x += hud_text(hs(11), x, cy, HUD_ES("LOCK", "BLQ"), hc.amber, HL, room - x) + 6;
 	if (s->unread && x + 20 < room) {
 		char m[6];
 		sbuf_t b;
@@ -809,7 +841,7 @@ static void hud_keys(const ui_state_t *s, const char *left, const char *right)
 {
 	if (s->restricted && ui_frame()->scr == SCR_HOME) {	// Restricted Mode: OK opens Favorites, hold OK to unlock
 		left = "FAVS";
-		right = "LOCKED";
+		right = HUD_ES("LOCKED", "BLOQUEADO");
 	}
 #if CONFIG_UI_BUBBLE
 	if (BUB_ON()) {
@@ -996,7 +1028,7 @@ static __attribute__((unused)) bool hud_air_lines(const radio_view_t *v, char *l
 				sb_u32(&b, src, 1);
 			}
 			if (locked)
-				str_copy(note, nn, "ENCRYPTED");
+				str_copy(note, nn, HUD_ES("ENCRYPTED", "CIFRADO"));
 			live = call[0] != 0;
 		}
 		break;
@@ -1188,7 +1220,7 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 	int nx = ix;
 	if (!v->vfo && v->channel_number && s->home_ch_number) {	// Settings > Display > Channel number on Home
 		sb_init(&b, opt, sizeof opt);
-		sb_str(&b, "CH ");
+		sb_str(&b, HUD_ES("CH ", "CH "));
 		sb_u32(&b, v->channel_number, 1);
 		int tw = hud_sw(&hud_faces[hud_face_lo()], opt) + 12;
 		if (tw < 40)
@@ -1209,27 +1241,27 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 	else if (rxing)
 		hu_tag(sx, cy - 8, sw, 16, "RX", hc.rx, 0, hc.ink);
 	else
-		hu_tag(sx, cy - 8, sw, 16, s->scanning ? "SCAN" : "STBY", 0, hc.dim, hc.dim);
+		hu_tag(sx, cy - 8, sw, 16, s->scanning ? HUD_ES("SCAN", "SCAN") : HUD_ES("STBY", "ESP"), 0, hc.dim, hc.dim);
 	hud_text(14, nx, cy, hud_wb, hc.white, HL, sx - 6 - nx);
 	hu_ruler(ix, y0 + 31, iw);
 
 	int ly = y0 + 46;
 	if (tx) {
-		hud_text(11, ix, ly, "TRANSMITTING", hc.tx, HL, iw);
+		hud_text(11, ix, ly, HUD_ES("TRANSMITTING", "TRANSMITIENDO"), hc.tx, HL, iw);
 		hud_upper(hud_wb, sizeof hud_wb, data ? TR(STATE_SENDING, "SENDING") : TR(STATE_TALKING, "TALKING"));
 		hud_text(24, ix, ly + 22, hud_wb, hc.tx, HL, iw);
 		hud_upper(hud_wb, sizeof hud_wb, l1);
 		hud_text(18, ix, ly + 50, hud_wb, hc.white, HL, iw);
 		hud_text(14, ix, ly + 70, analog ? "" : l2, hc.dim, HL, iw);
 	} else if (hud_unknown(v)) {
-		hud_text(11, ix, ly, "RECEIVING", hc.rx, HL, iw);
-		hud_text(24, ix, ly + 22, "UNKNOWN", hc.rx, HL, iw);
-		hud_text(18, ix, ly + 48, "CALLER", hc.rx, HL, iw);
-		hud_text(14, ix, ly + 74, "NO ID RECEIVED", hc.dim, HL, iw);
+		hud_text(11, ix, ly, HUD_ES("RECEIVING", "RECIBIENDO"), hc.rx, HL, iw);
+		hud_text(24, ix, ly + 22, HUD_ES("UNKNOWN", "ESTACI\xD3N"), hc.rx, HL, iw);
+		hud_text(18, ix, ly + 48, HUD_ES("CALLER", "DESCONOCIDA"), hc.rx, HL, iw);
+		hud_text(14, ix, ly + 74, HUD_ES("NO ID RECEIVED", "SIN ID RECIBIDO"), hc.dim, HL, iw);
 	} else if (live) {
 		// a DMR caller's flag beside the call sign, their country (a US caller's state) on the line above
 		int fk = -1;
-		const char *where = "RECEIVING";
+		const char *where = HUD_ES("RECEIVING", "RECIBIENDO");
 #if CONFIG_DMR
 		if (v->ch.mode == RADIO_MODE_DMR) {
 			fk = fl_of(v->dmr.call.src);
@@ -1255,7 +1287,7 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 #endif
 		hud_text(30, ix, ly + 20, call, hc.rx, HL, iw);
 		bool id_only = call[0] >= '0' && call[0] <= '9' && !name[0];
-		hud_text(18, ix, ly + 44, id_only ? "NOT IN DATABASE" : name, id_only ? hc.dim : hc.white, HL, iw);
+		hud_text(18, ix, ly + 44, id_only ? HUD_ES("NOT IN DATABASE", "SIN REGISTRO") : name, id_only ? hc.dim : hc.white, HL, iw);
 		// the place, in white on hud_wb to two lines, after the flag or else an amber marker
 		int px = 0;
 		if (fk >= 0) {
@@ -1271,9 +1303,9 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 		} else if (loc[0])
 			hud_text2(14, ix + px, ly + 63, 15, loc, hc.white, iw - px);
 		else
-			hud_text(11, ix + px, ly + 63, fk >= 0 ? "NO LOCATION" : "LOCATION NOT KNOWN", hc.line, HL, iw - px);
+			hud_text(11, ix + px, ly + 63, fk >= 0 ? HUD_ES("NO LOCATION", "SIN UBICACI\xD3N") : HUD_ES("LOCATION NOT KNOWN", "UBICACI\xD3N DESCONOCIDA"), hc.line, HL, iw - px);
 	} else {
-		hud_text(11, ix, ly, rxing ? "RECEIVING" : s->scanning ? "SCANNING" : "LISTENING", rxing ? hc.rx : hc.prim,
+		hud_text(11, ix, ly, rxing ? HUD_ES("RECEIVING", "RECIBIENDO") : s->scanning ? HUD_ES("SCANNING", "BUSCANDO") : HUD_ES("LISTENING", "ESCUCHA"), rxing ? hc.rx : hc.prim,
 			 HL, iw / 2);
 		if (!analog)
 			hud_text(11, ix + iw, ly, l2, hc.dim, HR, iw / 2);
@@ -1336,10 +1368,10 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 #endif
 		sb_init(&b, opt, sizeof opt);
 		sb_mmss(&b, secs);
-		hud_text(11, bx, bly, "TIME", hc.dim, HL, bw / 2);
+		hud_text(11, bx, bly, HUD_ES("TIME", "HORA"), hc.dim, HL, bw / 2);
 		hud_text(14, bx + bw, bly, opt, tx ? hc.tx : hc.rx, HR, bw / 2);
 	} else {
-		hud_text(11, bx, by + 10, "LAST HEARD", hc.prim, HL, bw);
+		hud_text(11, bx, by + 10, HUD_ES("LAST HEARD", "\xDALTIMO O\xCD" "DO"), hc.prim, HL, bw);
 		bool any = false;
 #if CONFIG_MDC1200
 		// an MDC-1200 channel: the last unit ID heard on it, and when
@@ -1374,14 +1406,14 @@ static void hud_home_single(const radio_view_t *v, const ui_state_t *s)
 		}
 #endif
 		if (!any)
-			hud_text(14, bx, by + 38, "NO CALLS YET", hc.dim, HL, bw);
+			hud_text(14, bx, by + 38, HUD_ES("NO CALLS YET", "NINGUNA"), hc.dim, HL, bw);
 	}
 	hu_panel(rx0, by, rw, bh, 10, HU_TL | HU_BR, hc.panel, hc.dim, 1);
 	const char *pn = v->ch.tx_hz ? ui_power_name(v->power, v->ch.tx_hz) : "";
 	int mr = ((bh - 4) < (rw - 3) ? (bh - 4) : (rw - 3)) / 2 - 9;
 	hu_signal(rx0 + (rw - 3) / 2, by + (bh - 4) / 2 + 1, mr, 7, tx, rxing, v->rssi_dbm, pn, true);
 
-	hud_keys(s, "MENU", hud_wx_key(v) ? "WIRES-X" : "");
+	hud_keys(s, HUD_ES("MENU", "MEN\xDA"), hud_wx_key(v) ? "WIRES-X" : "");
 	ui_draw_banner(s);
 }
 
@@ -1422,7 +1454,7 @@ static void hud_dual_pane(const radio_view_t *v, const ui_state_t *s, int i, int
 	else if (rx)
 		hu_tag(sx, cy - 8, sw, 16, "RX", hc.rx, 0, hc.ink);
 	else
-		hu_tag(sx, cy - 8, sw, 16, "STBY", 0, hc.dim, hc.dim);
+		hu_tag(sx, cy - 8, sw, 16, HUD_ES("STBY", "ESP"), 0, hc.dim, hc.dim);
 	hud_text(14, nx, cy, hud_wb, sel ? hc.white : hc.dim, HL, sx - 6 - nx);
 	int mw = 70, tw = iw - mw - 4;
 	hu_ruler(ix, y + 29, tw);
@@ -1477,7 +1509,7 @@ static void hud_home_dual(const radio_view_t *v, const ui_state_t *s)
 	hud_strip(v, s);
 	hud_dual_pane(v, s, 0, top, ph);
 	hud_dual_pane(v, s, 1, top + ph, ph);
-	hud_keys(s, "MENU", "A/B");
+	hud_keys(s, HUD_ES("MENU", "MEN\xDA"), "A/B");
 	ui_draw_banner(s);
 }
 #endif
@@ -1679,7 +1711,7 @@ static void hud_scope_draw(void)
 	// the title band: BAND SCOPE // FFT, the span on the right
 	hu_panel(x0, y, bw, 24, 8, HU_TL | HU_BR, hc.panel, hc.prim, 1);
 	hu_chev(x0 + 7, y + 10, 10, hc.prim);
-	int tw = hud_text(11, x0 + 22, y + 11, "BAND SCOPE", hc.white, HL, 110);
+	int tw = hud_text(11, x0 + 22, y + 11, HUD_ES("BAND SCOPE", "ESPECTRO"), hc.white, HL, 110);
 	uint32_t span = hud_spans[hsc.span];
 	sb_init(&b, t1, sizeof t1);
 	if (span >= 1000000u) {
@@ -1773,8 +1805,8 @@ static void hud_scope_draw(void)
 	hu_panel(x0, y, bw, bh, 9, HU_TR | HU_BL, hc.panel, hc.prim, 2);
 	int ix = x0 + 10, iw = bw - 24;
 	if (!sc->on) {
-		hud_text(18, ix, y + 17, "PAUSED", hc.amber, HL, iw);
-		hud_text(14, ix, y + bh - 16, "OK: SWEEP AGAIN", hc.dim, HL, iw);
+		hud_text(18, ix, y + 17, HUD_ES("PAUSED", "EN PAUSA"), hc.amber, HL, iw);
+		hud_text(14, ix, y + bh - 16, HUD_ES("OK: SWEEP AGAIN", "OK: BARRER DE NUEVO"), hc.dim, HL, iw);
 	} else if (pk >= 0) {
 		int kw = hud_text(14, ix, y + 18, "PK", hc.amber, HL, 30) + 8;
 		hud_mhz(t2, sizeof t2, lo + (uint32_t)pk * step, false);
@@ -1785,14 +1817,14 @@ static void hud_scope_draw(void)
 		for (int k = 0; k < 6; k++)
 			gfx_fill(ix + iw - 6 * (sw + 2) + 2 + k * (sw + 2), y + 14, sw, 8, k < lv ? hc.prim : hc.line);
 		sb_init(&b, t1, sizeof t1);
-		sb_str(&b, "LVL -");
+		sb_str(&b, HUD_ES("LVL -", "NIV -"));
 		sb_u32(&b, (uint32_t)-d, 1);
 		sb_str(&b, " DBM // FM");
 		hud_text(11, ix, y + bh - 17, t1, hc.rx, HL, iw);
 	} else {
-		hud_text(14, ix, y + bh / 2, "SWEEPING", hc.dim, HL, iw);
+		hud_text(14, ix, y + bh / 2, HUD_ES("SWEEPING", "BARRIENDO"), hc.dim, HL, iw);
 	}
-	hud_keys(s, sc->on ? "TUNE" : "SWEEP", "BACK");
+	hud_keys(s, sc->on ? HUD_ES("TUNE", "SINTON") : HUD_ES("SWEEP", "BARRER"), HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 }
 
@@ -1929,14 +1961,14 @@ static void hud_satsel_draw(void)
 		sb_chr(&b, '/');
 		sb_u32(&b, n, 2);
 	}
-	int y = hud_title(HUD_BODY_Y, "SAT SELECT", t1, hc.prim);
+	int y = hud_title(HUD_BODY_Y, HUD_ES("SAT SELECT", "SAT\xC9LITES"), t1, hc.prim);
 	if (n == 0) {
 		hu_panel(x0, y + 10, bw, 110, 9, HU_TL | HU_BR, hc.panel, hc.amber, 1);
-		hud_text(14, w / 2, y + 36, "NO ORBIT DATA", hc.amber, HC, bw - 20);
-		hud_text(11, w / 2, y + 62, "LOAD SATELLITES WITH THE", hc.dim, HC, bw - 20);
-		hud_text(11, w / 2, y + 80, "CAPSULE+ FLASHER", hc.white, HC, bw - 20);
-		hud_text(11, w / 2, y + 98, "(SATELLITES PAGE)", hc.dim, HC, bw - 20);
-		hud_keys(s, "", "BACK");
+		hud_text(14, w / 2, y + 36, HUD_ES("NO ORBIT DATA", "SIN DATOS ORBITALES"), hc.amber, HC, bw - 20);
+		hud_text(11, w / 2, y + 62, HUD_ES("LOAD SATELLITES WITH THE", "CARGA LOS SAT\xC9LITES CON"), hc.dim, HC, bw - 20);
+		hud_text(11, w / 2, y + 80, HUD_ES("CAPSULE+ FLASHER", "EL FLASHER CAPSULE+"), hc.white, HC, bw - 20);
+		hud_text(11, w / 2, y + 98, HUD_ES("(SATELLITES PAGE)", "(P\xC1GINA SAT\xC9LITES)"), hc.dim, HC, bw - 20);
+		hud_keys(s, "", HUD_ES("BACK", "ATR\xC1S"));
 		ui_draw_banner(s);
 		return;
 	}
@@ -1969,7 +2001,7 @@ static void hud_satsel_draw(void)
 		if (hud_sat_next(i, &p)) {
 			sb_init(&b, t2, sizeof t2);
 			if (p.visible_now) {
-				sb_str(&b, "UP NOW");
+				sb_str(&b, HUD_ES("UP NOW", "ARRIBA"));
 			} else {
 				sb_str(&b, "AOS ");
 				if (p.aos_minutes >= 60u) {
@@ -1990,11 +2022,11 @@ static void hud_satsel_draw(void)
 		if (pf.rx_hz) {
 			char f[16];
 			hud_sat_mhz(f, sizeof f, pf.rx_hz);
-			sb_str(&b, "DN ");
+			sb_str(&b, HUD_ES("DN ", "BAJ "));
 			sb_str(&b, f);
 			sb_str(&b, " // FM");
 		} else {
-			sb_str(&b, "NO RADIO PROFILE");
+			sb_str(&b, HUD_ES("NO RADIO PROFILE", "SIN PERFIL DE RADIO"));
 		}
 		hud_text(11, x0 + 10, ry + 30, t2, sub, HL, bw - 90);
 		if (hud_sat_next(i, &p)) {
@@ -2012,7 +2044,7 @@ static void hud_satsel_draw(void)
 	if (hud_sat_profile(hst.sel, &rec, &pf) && pf.rx_hz) {
 		hud_sat_mhz(t2, sizeof t2, pf.tx_hz);
 		sb_init(&b, t1, sizeof t1);
-		sb_str(&b, "UP ");
+		sb_str(&b, HUD_ES("UP ", "SUB "));
 		sb_str(&b, t2);
 		hud_text(14, x0 + 10, py + 15, t1, hc.white, HL, bw / 2 + 10);
 		if (pf.tx_tone_tenths) {
@@ -2025,15 +2057,15 @@ static void hud_satsel_draw(void)
 		}
 		hud_sat_mhz(t2, sizeof t2, pf.rx_hz);
 		sb_init(&b, t1, sizeof t1);
-		sb_str(&b, "DN ");
+		sb_str(&b, HUD_ES("DN ", "BAJ "));
 		sb_str(&b, t2);
 		hud_text(14, x0 + 10, py + 40, t1, hc.prim, HL, bw / 2 + 10);
 		hud_text(14, x0 + bw - 12, py + 40, "FM", hc.prim, HR, 40);
-		hud_text(11, x0 + 10, py + ph - 13, satellite_frequency_needs_arm(rec.catalog_id) ? "KEY 1 SENDS THE ARM TONE" : "OK: TRACK THE PASS", hc.dim, HL, bw - 20);
+		hud_text(11, x0 + 10, py + ph - 13, satellite_frequency_needs_arm(rec.catalog_id) ? HUD_ES("KEY 1 SENDS THE ARM TONE", "TECLA 1: TONO DE ACTIVAR") : HUD_ES("OK: TRACK THE PASS", "OK: SEGUIR EL PASO"), hc.dim, HL, bw - 20);
 	} else if (status == RADIO_SAT_SCAN_RUNNING) {
-		hud_text(11, x0 + 10, py + ph / 2, "PREDICTING PASSES...", hc.dim, HL, bw - 20);
+		hud_text(11, x0 + 10, py + ph / 2, HUD_ES("PREDICTING PASSES...", "CALCULANDO PASOS..."), hc.dim, HL, bw - 20);
 	}
-	hud_keys(s, "TRACK", "BACK");
+	hud_keys(s, HUD_ES("TRACK", "SEGUIR"), HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 }
 
@@ -2059,7 +2091,7 @@ static bool hud_sattrack_key(const input_event_t *ev)
 		if (hst.mode == HST_TUNE) {
 			hst.mode = HST_WATCH;	// the VFO back as it was; the pass stays on screen
 			radio_req_satellite_tracking(HST_WATCH, hst.index);
-			ui_toast("VFO RESTORED");
+			ui_toast(HUD_ES("VFO RESTORED", "VFO RESTAURADO"));
 		} else {
 			if (!ui_view()->vfo)
 				radio_req_vfo(true);
@@ -2072,7 +2104,7 @@ static bool hud_sattrack_key(const input_event_t *ev)
 		if (hst.mode == HST_TUNE && ui_svc_satellite_summary(hst.index, &rec) &&
 		    satellite_frequency_needs_arm(rec.catalog_id)) {
 			ui_svc_satellite_arm();	// SO-50's 74.4 Hz timer tone, two seconds
-			ui_toast("ARMING: 74.4 HZ");
+			ui_toast(HUD_ES("ARMING: 74.4 HZ", "ACTIVANDO: 74.4 HZ"));
 		}
 		return true;
 	}
@@ -2310,7 +2342,7 @@ static void hud_sattrack_draw(void)
 		sb_str(&b, "AOS ");
 		hud_hms(&b, sv.aos_in_s);
 	} else {
-		sb_str(&b, "NO PASS");
+		sb_str(&b, HUD_ES("NO PASS", "SIN PASO"));
 		cc = hc.dim;
 	}
 	int y = hud_title(HUD_BODY_Y, t2, t1, cc);
@@ -2325,7 +2357,7 @@ static void hud_sattrack_draw(void)
 		sb_str(&b, "--");
 	hud_text(11, x0 + 10, y + 10, t1, up ? hc.white : hc.dim, HL, 70);
 	sb_init(&b, t1, sizeof t1);
-	sb_str(&b, "MAX ");
+	sb_str(&b, HUD_ES("MAX ", "M\xC1X "));
 	if (sv.valid)
 		sb_u32(&b, sv.maximum_elevation_tenths / 10u, 1);
 	else
@@ -2358,9 +2390,9 @@ static void hud_sattrack_draw(void)
 			hud_text(11, x0 + bw - 14, y + 14, t1, hc.dim, HR, 60);
 		}
 	}
-	hud_text(11, x0 + 14, y + 14, hst.sky ? "SKY" : "GLOBE", hc.prim, HL, 64);
+	hud_text(11, x0 + 14, y + 14, hst.sky ? HUD_ES("SKY", "CIELO") : HUD_ES("GLOBE", "GLOBO"), hc.prim, HL, 64);
 	if (!sv.valid)
-		hud_text(11, x0 + bw - 14, y + ph - 14, rec.name[0] ? "WORKING..." : "", hc.dim, HR, 90);
+		hud_text(11, x0 + bw - 14, y + ph - 14, rec.name[0] ? HUD_ES("WORKING...", "ESPERE...") : "", hc.dim, HR, 90);
 	y += ph + 3;
 
 	// the radio: uplink with its tone, downlink, the Doppler, and what the radio is doing now
@@ -2377,11 +2409,11 @@ static void hud_sattrack_draw(void)
 	// three lines spread over the panel's height: the uplink, the downlink, then the Doppler and tone at the bottom
 	// (the downlink sat too low and ran into the tone line on the radio)
 	int ix = x0 + 10, tw = bw - 86, uy = y + 12, ly = y + bh - 12, dy = (uy + ly) / 2 - 1;
-	hud_text(11, ix, uy, "UP", hc.dim, HL, 24);
+	hud_text(11, ix, uy, HUD_ES("UP", "SUB"), hc.dim, HL, 24);
 	hud_sat_mhz(t2, sizeof t2, up_hz);
 	int fw = hud_text(18, ix + 26, uy, up_hz ? t2 : "--", hc.white, HL, tw - 26);
 	(void)fw;
-	hud_text(11, ix, dy, "DN", hc.dim, HL, 24);
+	hud_text(11, ix, dy, HUD_ES("DN", "BAJ"), hc.dim, HL, 24);
 	hud_sat_mhz(t2, sizeof t2, dn_hz);
 	hud_text(18, ix + 26, dy, dn_hz ? t2 : "--", hc.prim, HL, tw - 26);
 	int64_t dop = sv.tracking.rx_offset_hz;
@@ -2395,7 +2427,7 @@ static void hud_sattrack_draw(void)
 	sb_str(&b, "K");
 	if (!sv.valid) {
 		sb_init(&b, t1, sizeof t1);
-		sb_str(&b, tuned ? "TUNED" : "NOT TUNED");
+		sb_str(&b, tuned ? HUD_ES("TUNED", "SINTONIZADO") : HUD_ES("NOT TUNED", "SIN SINTONIZAR"));
 	}
 	if (pf.tx_tone_tenths) {
 		sb_str(&b, " PL ");
@@ -2414,9 +2446,9 @@ static void hud_sattrack_draw(void)
 		hud_text(24, sx + sw2 / 2, sy + sh / 2, "RX", hc.ink, HC, sw2 - 8);
 	} else {
 		hu_edge(sx, sy, sw2, sh, 6, HU_TL | HU_BR, tuned ? hc.amber : hc.line);
-		hud_text(11, sx + sw2 / 2, sy + sh / 2, tuned ? "STBY" : "IDLE", tuned ? hc.amber : hc.line, HC, sw2 - 8);
+		hud_text(11, sx + sw2 / 2, sy + sh / 2, tuned ? HUD_ES("STBY", "ESP") : HUD_ES("IDLE", "LIBRE"), tuned ? hc.amber : hc.line, HC, sw2 - 8);
 	}
-	hud_keys(s, tuned ? "UNTUNE" : "TUNE", "BACK");
+	hud_keys(s, tuned ? HUD_ES("UNTUNE", "SOLTAR") : HUD_ES("TUNE", "SINTON"), HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 }
 
@@ -2511,7 +2543,7 @@ static void hud_buddy_job(void *ctx)
 		ok = key < HUD_BUDDY_KEY + HUD_BUDDY_MAX && codeplug_kv_set(key, rec, (uint16_t)(5u + l));
 	}
 	if (!ok)
-		ui_toast("BUDDIES: NOT SAVED");
+		ui_toast(HUD_ES("BUDDIES: NOT SAVED", "AMIGOS: NO GUARDADO"));
 	hud_buddy_load();
 }
 
@@ -2537,12 +2569,12 @@ static int hud_buddy_find(uint32_t id)
 static void hud_buddy_toggle(uint32_t id, const char *label)
 {
 	if (!hbd.loaded || hbd.busy || storage_job_busy() || id == 0) {
-		ui_toast("BUDDIES: TRY AGAIN");
+		ui_toast(HUD_ES("BUDDIES: TRY AGAIN", "AMIGOS: REINTENTA"));
 		return;
 	}
 	int i = hud_buddy_find(id);
 	if (i < 0 && hbd.n >= HUD_BUDDY_MAX) {
-		ui_toast("BUDDIES: LIST FULL (16)");
+		ui_toast(HUD_ES("BUDDIES: LIST FULL (16)", "AMIGOS: LISTA LLENA (16)"));
 		return;
 	}
 	hbd.remove_key = i >= 0 ? hbd.list[i].key : 0;
@@ -2550,7 +2582,7 @@ static void hud_buddy_toggle(uint32_t id, const char *label)
 	str_copy(hbd.add.label, sizeof hbd.add.label, label);
 	hbd.busy = true;
 	if (storage_job_post(hud_buddy_job, NULL))
-		ui_toast(i >= 0 ? "REMOVED FROM BUDDIES" : "ADDED TO BUDDIES");
+		ui_toast(i >= 0 ? HUD_ES("REMOVED FROM BUDDIES", "QUITADO DE AMIGOS") : HUD_ES("ADDED TO BUDDIES", "A\xD1" "ADIDO A AMIGOS"));
 	else
 		hbd.busy = false;
 }
@@ -2692,23 +2724,23 @@ static void hud_buddies_draw(void)
 	sb_init(&b, t1, sizeof t1);
 	sb_u32(&b, n, 1);
 	sb_str(&b, "/16");
-	int y = hud_title(HUD_BODY_Y, "BUDDIES", t1, hc.amber);
+	int y = hud_title(HUD_BODY_Y, HUD_ES("BUDDIES", "AMIGOS"), t1, hc.amber);
 	bool sm = hud_small();
 	if (n == 0 && sm) {
 		hu_panel(x0, y + 4, bw, 60, 5, HU_TL | HU_BR, hc.panel, hc.amber, 1);
-		hud_text(11, w / 2, y + 18, "NO BUDDIES YET", hc.amber, HC, bw - 8);
-		hud_text(9, w / 2, y + 36, "PRESS # ON A CALL", hc.dim, HC, bw - 8);
-		hud_text(9, w / 2, y + 48, "TO ADD A BUDDY", hc.dim, HC, bw - 8);
-		hud_keys(s, "", "BACK");
+		hud_text(11, w / 2, y + 18, HUD_ES("NO BUDDIES YET", "A\xDAN SIN AMIGOS"), hc.amber, HC, bw - 8);
+		hud_text(9, w / 2, y + 36, HUD_ES("PRESS # ON A CALL", "PULSA # EN LLAMADA"), hc.dim, HC, bw - 8);
+		hud_text(9, w / 2, y + 48, HUD_ES("TO ADD A BUDDY", "PARA A\xD1" "ADIR AMIGO"), hc.dim, HC, bw - 8);
+		hud_keys(s, "", HUD_ES("BACK", "ATR\xC1S"));
 		ui_draw_banner(s);
 		return;
 	}
 	if (n == 0) {
 		hu_panel(x0, y + 10, bw, 96, 9, HU_TL | HU_BR, hc.panel, hc.amber, 1);
-		hud_text(14, w / 2, y + 34, "NO BUDDIES YET", hc.amber, HC, bw - 20);
-		hud_text(11, w / 2, y + 60, "PRESS # WHILE A STATION", hc.dim, HC, bw - 20);
-		hud_text(11, w / 2, y + 78, "IS HEARD TO ADD THEM", hc.dim, HC, bw - 20);
-		hud_keys(s, "", "BACK");
+		hud_text(14, w / 2, y + 34, HUD_ES("NO BUDDIES YET", "A\xDAN SIN AMIGOS"), hc.amber, HC, bw - 20);
+		hud_text(11, w / 2, y + 60, HUD_ES("PRESS # WHILE A STATION", "PULSA # AL O\xCDR"), hc.dim, HC, bw - 20);
+		hud_text(11, w / 2, y + 78, HUD_ES("IS HEARD TO ADD THEM", "UNA ESTACI\xD3N"), hc.dim, HC, bw - 20);
+		hud_keys(s, "", HUD_ES("BACK", "ATR\xC1S"));
 		ui_draw_banner(s);
 		return;
 	}
@@ -2739,14 +2771,14 @@ static void hud_buddies_draw(void)
 		hud_text(hs(18), tx0, ry + (sm ? 7 : 15), t1, fg, HL, bw - (sm ? 20 : 40));
 		sb_init(&b, t2, sizeof t2);
 		if (ask) {
-			sb_str(&b, "OK AGAIN: REMOVE");
+			sb_str(&b, HUD_ES("OK AGAIN: REMOVE", "OK OTRA VEZ: QUITAR"));
 		} else {
 			sb_str(&b, "ID ");
 			sb_u32(&b, bd->id, 1);
 		}
 		hud_text(hs(11), tx0, ry + (sm ? 17 : 33), t2, sub, HL, bw - (sm ? 20 : 40));
 	}
-	hud_keys(s, "REMOVE", "BACK");
+	hud_keys(s, HUD_ES("REMOVE", "QUITAR"), HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 }
 
@@ -2852,7 +2884,7 @@ bool hud_tick(const radio_view_t *v, uint32_t now_ms)
 				static char msg[32];
 				sbuf_t m;
 				sb_init(&m, msg, sizeof msg);
-				sb_str(&m, "NEW: ");
+				sb_str(&m, HUD_ES("NEW: ", "NUEVO: "));
 				int k = fl_of(src);
 				sb_str(&m, k < (int)FL_FLAGS ? fl_name(k) : fl_more[k - (int)FL_FLAGS].cc);
 				ui_toast(msg);
@@ -2994,7 +3026,7 @@ bool hud_home_key(const input_event_t *ev, const radio_view_t *v)
 #if CONFIG_SATELLITE_TLE
 		ui_push(SCR_SATSEL, 0);
 #else
-		ui_toast("Sat Track: not in this build");
+		ui_toast(HUD_ES("Sat Track: not in this build", "Sat\xE9lites: no incluido"));
 #endif
 		return true;
 	case ACT_DIGIT_4:
@@ -3071,11 +3103,11 @@ static void hud_cmd_channel(const radio_view_t *v, const ui_state_t *s, int i, i
 		hu_tag(ix, y + 6, 20, 16, ab, hc.amber, 0, hc.ink);
 	else
 		hu_tag(ix, y + 6, 20, 16, ab, 0, hc.dim, hc.dim);
-	hud_text(11, ix + iw, y + 14, tx ? "TX" : rx ? "RX" : on ? "STBY" : "OFF", tx ? hc.tx : rx ? hc.rx : hc.dim,
+	hud_text(11, ix + iw, y + 14, tx ? "TX" : rx ? "RX" : on ? HUD_ES("STBY", "ESP") : HUD_ES("OFF", "NO"), tx ? hc.tx : rx ? hc.rx : hc.dim,
 		 HR, iw - 26);
 	if (!on) {
-		hud_text(14, ix, y + 34, "DUAL OFF", hc.line, HL, iw);
-		hud_text(11, ix, y + ph - 13, "PRESS SK2", hc.line, HL, iw);
+		hud_text(14, ix, y + 34, HUD_ES("DUAL OFF", "DUAL APAGADO"), hc.line, HL, iw);
+		hud_text(11, ix, y + ph - 13, HUD_ES("PRESS SK2", "PULSA SK2"), hc.line, HL, iw);
 		return;
 	}
 	hud_upper(up, sizeof up, buf);
@@ -3095,7 +3127,7 @@ static void hud_cmd_channel(const radio_view_t *v, const ui_state_t *s, int i, i
 		}
 #endif
 	} else {
-		sb_str(&b, "WATCH");
+		sb_str(&b, HUD_ES("WATCH", "ESCUCHA"));
 	}
 	hud_text(11, ix, y + ph - 13, up, hc.dim, HL, iw);
 }
@@ -3128,15 +3160,15 @@ static int hud_cmd_gps(char *g1, size_t n1, char *g2, size_t n2)
 {
 	sbuf_t b;
 	ui_position_t pos;
-	str_copy(g1, n1, "NO GPS");
+	str_copy(g1, n1, HUD_ES("NO GPS", "SIN GPS"));
 	g2[0] = 0;
 	if (!ui_svc_position(&pos))
 		return 0;
 	if (!pos.fix) {
-		str_copy(g1, n1, "NO FIX");
+		str_copy(g1, n1, HUD_ES("NO FIX", "SIN FIJAR"));
 		sb_init(&b, g2, n2);
 		sb_u32(&b, pos.in_view, 1);
-		sb_str(&b, " IN VIEW");
+		sb_str(&b, HUD_ES(" IN VIEW", " A LA VISTA"));
 		return 1;
 	}
 	hud_grid(g1, pos.lat_e7, pos.lon_e7);
@@ -3173,7 +3205,7 @@ static int hud_cmd_sat(char *s1, size_t n1, char *s2, size_t n2)
 		hud_upper(s1, n1, rec.name);
 		sb_init(&b, s2, n2);
 		if (p.visible_now) {
-			sb_str(&b, "UP NOW");
+			sb_str(&b, HUD_ES("UP NOW", "ARRIBA"));
 			return 2;
 		}
 		sb_str(&b, "AOS ");
@@ -3186,11 +3218,11 @@ static int hud_cmd_sat(char *s1, size_t n1, char *s2, size_t n2)
 		return 1;
 	}
 	str_copy(s1, n1, "--:--");
-	str_copy(s2, n2, ui_svc_satellite_count() ? "PREDICTING" : "NO DATA");
+	str_copy(s2, n2, ui_svc_satellite_count() ? HUD_ES("PREDICTING", "CALCULANDO") : HUD_ES("NO DATA", "SIN DATOS"));
 	return 0;
 #else
 	str_copy(s1, n1, "--:--");
-	str_copy(s2, n2, "NO DATA");
+	str_copy(s2, n2, HUD_ES("NO DATA", "SIN DATOS"));
 	return 0;
 #endif
 }
@@ -3204,7 +3236,7 @@ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
 	hud_strip(v, s);
 
 	// the title band: ready (green) or scanning (amber)
-	y = hud_title(y - 2, "COMMAND CENTER", NULL, 0);
+	y = hud_title(y - 2, HUD_ES("COMMAND CENTER", "CENTRO DE MANDO"), NULL, 0);
 	hu_fill(x0 + bw - 24, y - 21, 12, 10, 3, HU_TR | HU_BL, s->scanning ? hc.amber : hc.rx);	// ready / scanning
 
 	// the two channels
@@ -3217,17 +3249,17 @@ static void hud_home_cmd(const radio_view_t *v, const ui_state_t *s)
 	int gk = hud_cmd_gps(g1, sizeof g1, g2, sizeof g2);
 	hud_cmd_tile(x0, y, half + 1, 58, "GPS", g1, gk == 2 ? hc.white : gk == 1 ? hc.amber : hc.dim, g2, HU_TL | HU_BR);
 	int sk = hud_cmd_sat(s1, sizeof s1, s2, sizeof s2);
-	hud_cmd_tile(x0 + half - 1, y, bw - half + 1, 58, "SAT PASS", s1, sk == 2 ? hc.rx : sk == 1 ? hc.white : hc.line, s2,
+	hud_cmd_tile(x0 + half - 1, y, bw - half + 1, 58, HUD_ES("SAT PASS", "PASO SAT"), s1, sk == 2 ? hc.rx : sk == 1 ? hc.white : hc.line, s2,
 		     HU_TR | HU_BL);
 	y += 60;
 
 	// the shortcuts
 	int kh = (HUD_BAR_Y - 2 - y) / 2;
-	hud_cmd_key(x0, y, half + 1, kh, '1', "RADIO", "VIEW", true);
-	hud_cmd_key(x0 + half - 1, y, bw - half + 1, kh, '2', "SCAN", s->scanning ? "ON" : "START", true);
-	hud_cmd_key(x0, y + kh, half + 1, kh, '3', "SAT TRK", CONFIG_SATELLITE_TLE ? "PASSES" : "NOT BUILT", CONFIG_SATELLITE_TLE);
-	hud_cmd_key(x0 + half - 1, y + kh, bw - half + 1, kh, '4', "SCOPE", "1.2 MHZ", true);
-	hud_keys(s, "MENU", "BACK");
+	hud_cmd_key(x0, y, half + 1, kh, '1', "RADIO", HUD_ES("VIEW", "VISTA"), true);
+	hud_cmd_key(x0 + half - 1, y, bw - half + 1, kh, '2', HUD_ES("SCAN", "SCAN"), s->scanning ? HUD_ES("ON", "S\xCD") : HUD_ES("START", "INICIAR"), true);
+	hud_cmd_key(x0, y + kh, half + 1, kh, '3', HUD_ES("SAT TRK", "SATS"), CONFIG_SATELLITE_TLE ? HUD_ES("PASSES", "PASOS") : HUD_ES("NOT BUILT", "NO HAY"), CONFIG_SATELLITE_TLE);
+	hud_cmd_key(x0 + half - 1, y + kh, bw - half + 1, kh, '4', HUD_ES("SCOPE", "BANDA"), "1.2 MHZ", true);
+	hud_keys(s, HUD_ES("MENU", "MEN\xDA"), HUD_ES("BACK", "ATR\xC1S"));
 }
 
 // ---- the Incoming RX window ---------------------------------------------------------------------------------------
@@ -3242,14 +3274,14 @@ static __attribute__((noinline)) void hud_popup_unknown(const ui_state_t *s)
 	int cx = w / 2, iw = bw - (sm ? 10 : 24);
 	gfx_fill(0, y - 1, w, h + 2, hc.bg);
 	hu_panel(x0, y, bw, h, sm ? 7 : 14, HU_TL | HU_BR, hc.panel, hc.rx, 2);
-	hud_text(hs(14), cx, y + h * 11 / 100, hp.pane > 1 ? "INCOMING RX" : hp.pane ? "INCOMING RX  B" : "INCOMING RX  A",
+	hud_text(hs(14), cx, y + h * 11 / 100, hp.pane > 1 ? HUD_ES("INCOMING RX", "RX ENTRANTE") : hp.pane ? HUD_ES("INCOMING RX  B", "RX ENTRANTE  B") : HUD_ES("INCOMING RX  A", "RX ENTRANTE  A"),
 		 hc.rx, HC, iw);
 	gfx_fill(x0 + (sm ? 5 : 12), y + h * 22 / 100, iw, 1, hc.line);
-	hud_text(hs(24), cx, y + h * 39 / 100, "UNKNOWN", hc.rx, HC, iw);
-	hud_text(hs(24), cx, y + h * 57 / 100, "CALLER", hc.rx, HC, iw);
-	hud_text(hs(14), cx, y + h * 76 / 100, "NO ID RECEIVED", hc.white, HC, iw);
-	hud_text(hs(11), cx, y + h * 90 / 100, "DIGITAL MONITOR", hc.dim, HC, iw);
-	hud_keys(s, hp.held ? "FREE" : "HOLD", "CLOSE");
+	hud_text(hs(24), cx, y + h * 39 / 100, HUD_ES("UNKNOWN", "ESTACI\xD3N"), hc.rx, HC, iw);
+	hud_text(hs(24), cx, y + h * 57 / 100, HUD_ES("CALLER", "DESCONOCIDA"), hc.rx, HC, iw);
+	hud_text(hs(14), cx, y + h * 76 / 100, HUD_ES("NO ID RECEIVED", "SIN ID RECIBIDO"), hc.white, HC, iw);
+	hud_text(hs(11), cx, y + h * 90 / 100, HUD_ES("DIGITAL MONITOR", "MONITOR DIGITAL"), hc.dim, HC, iw);
+	hud_keys(s, hp.held ? HUD_ES("FREE", "SOLTAR") : HUD_ES("HOLD", "FIJAR"), HUD_ES("CLOSE", "CERRAR"));
 }
 
 static void hud_popup(const ui_state_t *s)
@@ -3272,24 +3304,24 @@ static void hud_popup(const ui_state_t *s)
 		tags = 28;
 	}
 	if (hp.held) {
-		hu_tag(ix + iw - tags - 48, cy - 8, 48, 16, "HELD", hc.amber, 0, hc.ink);
+		hu_tag(ix + iw - tags - 48, cy - 8, 48, 16, HUD_ES("HELD", "FIJO"), hc.amber, 0, hc.ink);
 		tags += 54;
 	}
 	if (hp.buddy) {	// a gold star and the buddy line
 		for (int k = 0; k < 6; k++)
 			gfx_fill(ix + 5 - k, cy - 5 + k, 2 * k + 1, 1, hc.amber), gfx_fill(ix + 5 - k, cy + 5 - k, 2 * k + 1, 1, hc.amber);
-		hud_text(11, ix + 16, cy, "BUDDY ON THE AIR", hc.amber, HL, iw - 16 - tags);
+		hud_text(11, ix + 16, cy, HUD_ES("BUDDY ON THE AIR", "AMIGO EN EL AIRE"), hc.amber, HL, iw - 16 - tags);
 	} else if (fl.new_src == hp.src) {
 		static char nc[24];
 		sbuf_t nb;
 		sb_init(&nb, nc, sizeof nc);
-		sb_str(&nb, "NEW COUNTRY! #");
+		sb_str(&nb, HUD_ES("NEW COUNTRY! #", "PA\xCDS NUEVO! #"));
 		sb_u32(&nb, fl_count(), 1);
 		hu_chev(ix, cy, 10, hc.amber);
 		hud_text(11, ix + 16, cy, nc, hc.amber, HL, iw - 16 - tags);
 	} else {
 		hu_chev(ix, cy, 10, hc.rx);
-		hud_text(11, ix + 16, cy, "INCOMING RX", hc.rx, HL, iw - 16 - tags);
+		hud_text(11, ix + 16, cy, HUD_ES("INCOMING RX", "RX ENTRANTE"), hc.rx, HL, iw - 16 - tags);
 	}
 	hu_ruler(ix, y0 + 29, iw);
 	// the call sign across the top; name and ID on the left, the S-meter at the right
@@ -3299,7 +3331,7 @@ static void hud_popup(const ui_state_t *s)
 	int tw = iw - 2 * mr - 10;
 	bool id_only = hp.call[0] >= '0' && hp.call[0] <= '9' && !hp.name[0];
 	if (id_only)
-		hud_text(11, ix, y0 + 80, "NOT IN DATABASE", hc.dim, HL, tw);
+		hud_text(11, ix, y0 + 80, HUD_ES("NOT IN DATABASE", "SIN REGISTRO"), hc.dim, HL, tw);
 	else
 		hud_text(18, ix, y0 + 80, hp.name, hc.white, HL, tw);
 	static char idt[20], up[48];
@@ -3321,18 +3353,18 @@ static void hud_popup(const ui_state_t *s)
 	}
 	const char *st = fl_state(hp.src);
 	int sw = st != NULL ? hud_text(11, ix + iw, ly + 6, st, hc.white, HR, iw / 2) + 6 : 0;
-	hud_text(11, ix + lx, ly + 6, fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : "LOCATION", hc.amber, HL, iw - lx - sw);
+	hud_text(11, ix + lx, ly + 6, fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : HUD_ES("LOCATION", "UBICACI\xD3N"), hc.amber, HL, iw - lx - sw);
 	if (hp.loc[0])
 		hud_text2(18, ix, ly + 27, 21, hp.loc, hc.white, iw);
 	else
-		hud_text(14, ix, ly + 27, "NOT KNOWN", hc.line, HL, iw);
+		hud_text(14, ix, ly + 27, HUD_ES("NOT KNOWN", "DESCONOCIDA"), hc.line, HL, iw);
 	// the talkgroup along the foot
 	int fy = y0 + h - 18;
 	gfx_fill(ix, fy - 13, iw, 1, hc.line);
 	hud_upper(up, sizeof up, hp.tg);
 	int lw = hud_text(11, ix, fy, "TG", hc.dim, HL, 30) + 8;
 	hud_text(14, ix + iw, fy, up, hc.white, HR, iw - lw);
-	hud_keys(s, hp.held ? "FREE" : "HOLD", "CLOSE");
+	hud_keys(s, hp.held ? HUD_ES("FREE", "SOLTAR") : HUD_ES("HOLD", "FIJAR"), HUD_ES("CLOSE", "CERRAR"));
 }
 
 static bool __attribute__((noinline)) hsm_home(const radio_view_t *v, const ui_state_t *s);
@@ -3350,7 +3382,7 @@ static __attribute__((noinline)) void hud_denied(const radio_view_t *v, const ui
 	hud_strip(v, s);
 	hu_panel(x0, y, ww, h, sm ? 7 : 12, HU_TL | HU_BR, hc.panel, hc.amber, 2);
 	int cx = w / 2, iw = ww - (sm ? 10 : 24);
-	hud_text(hs(24), cx, y + h * 14 / 100, "CAN'T TRANSMIT", hc.amber, HC, iw);
+	hud_text(hs(24), cx, y + h * 14 / 100, HUD_ES("CAN'T TRANSMIT", "NO PUEDE TRANSMITIR"), hc.amber, HC, iw);
 	gfx_fill(x0 + (sm ? 5 : 12), y + h * 27 / 100, iw, 1, hc.line);
 	hud_upper(up, sizeof up, deny_reason(v, why, sizeof why));
 	hud_text2(hs(20), x0 + (sm ? 5 : 12), y + h * 43 / 100, sm ? 12 : 24, up, hc.white, iw);
@@ -3360,7 +3392,7 @@ static __attribute__((noinline)) void hud_denied(const radio_view_t *v, const ui
 	sb_freq(&b, v->ch.tx_hz ? v->ch.tx_hz : v->ch.rx_hz);
 	sb_str(&b, " MHZ");
 	hud_text(hs(20), cx, y + h * 88 / 100, fq, hc.prim, HC, iw);
-	hud_keys(s, "MENU", "");
+	hud_keys(s, HUD_ES("MENU", "MEN\xDA"), "");
 }
 
 static bool hud_home(const radio_view_t *v, const ui_state_t *s)
@@ -3412,6 +3444,13 @@ static int hud_icon_kind(const char *up)
 		{ "HISTORY", HI_CLOCK }, { "ABOUT", HI_INFO }, { "INFO", HI_INFO }, { "SAT", HI_SAT },
 		{ "LOG", HI_BOOK }, { "FAVOR", HI_STAR }, { "BUDD", HI_PERSON }, { "SCOPE", HI_SCAN },
 		{ "NEARBY", HI_CROSS }, { "REPEATER", HI_CROSS },
+#if HUD_ACCENTS
+		{ "LLAMADA", HI_PERSON }, { "ZONA", HI_GRID }, { "CANAL", HI_GRID }, { "ESCAN", HI_SCAN }, { "MENSAJE", HI_MAIL },
+		{ "AJUSTE", HI_GEAR }, { "CONFIG", HI_GEAR }, { "POSICI", HI_CROSS }, { "UBICACI", HI_CROSS },
+		{ "HERRAM", HI_SLIDERS }, { "RECIENTE", HI_CLOCK }, { "HISTORIAL", HI_CLOCK }, { "ACERCA", HI_INFO },
+		{ "REGISTRO", HI_BOOK }, { "AMIGO", HI_PERSON }, { "ESPECTRO", HI_SCAN }, { "CERCAN", HI_CROSS },
+		{ "REPETIDOR", HI_CROSS },
+#endif
 	};
 	for (size_t i = 0; i < sizeof map / sizeof map[0]; i++) {
 		const char *w = map[i].word;
@@ -3532,7 +3571,7 @@ static bool hud_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t
 	// the list's name in a title band (the main menu's too)
 	const char *title = l->name != NULL ? l->name : l->prefix;
 	if ((title == NULL || !title[0]) && ui_frame()->scr == SCR_HUB)
-		title = "MAIN MENU";
+		title = HUD_ES("MAIN MENU", "MEN\xDA PRINCIPAL");
 	static char tt[40];
 	if (title != NULL && title[0]) {
 		hud_upper(tt, sizeof tt, title);
@@ -3611,7 +3650,7 @@ static bool hud_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t
 		else if (focus)
 			hu_chev(right - 14, y + 31, 8, hc.ink);
 	}
-	hud_keys(s, "OK", "BACK");
+	hud_keys(s, "OK", HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 	return true;
 }
@@ -3621,11 +3660,11 @@ static bool hud_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t
 // Its own layout: the mode across the top with the power gauge beside it, the other settings in two columns
 static int hud_power_level(const char *up)
 {
-	if (strstr(up, "HI") != NULL)
+	if (strstr(up, "HI") != NULL || strstr(up, "ALT") != NULL)
 		return 3;
 	if (strstr(up, "MID") != NULL || strstr(up, "MED") != NULL)
 		return 2;
-	if (strstr(up, "LO") != NULL)
+	if (strstr(up, "LO") != NULL || strstr(up, "BAJ") != NULL)
 		return 1;
 	return 0;
 }
@@ -3679,7 +3718,7 @@ static bool __attribute__((noinline)) hud_quick(const radio_view_t *v, const ui_
 	int y = HUD_BODY_Y + 2, bot = HUD_BAR_Y - 2;
 	hud_clear();
 	hud_strip(v, s);
-	y = hud_title(y - 2, "QUICK HUD", NULL, 0);
+	y = hud_title(y - 2, HUD_ES("QUICK HUD", "AJUSTE R\xC1PIDO"), NULL, 0);
 	// Capsule+: the tiles in their number order, two to a row, the first row taller; a power tile shows its gauge
 	int top_h = 62, half = bw / 2;
 	int rows_n = (UI_QUICK_TILES + 1) / 2;
@@ -3690,7 +3729,7 @@ static bool __attribute__((noinline)) hud_quick(const radio_view_t *v, const ui_
 		int cw = i % 2 ? bw - half + 1 : (i == UI_QUICK_TILES - 1 ? bw : half + 1);
 		hud_quick_cell(i, cx, cy, cw, row == 0 ? top_h : ch, v, s, ui_quick_kind(i, v) == QT_POWER);
 	}
-	hud_keys(s, "OK", "BACK");
+	hud_keys(s, "OK", HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 	return true;
 }
@@ -3756,8 +3795,8 @@ static bool hud_splash_draw(const char *board_name, const char *line1, const cha
 	// the boot line along the top, a ruler under it
 	hu_panel(HUD_PAD, 4, w - 2 * HUD_PAD, 22, 7, HU_TL | HU_BR, hc.panel, hc.prim, 1);
 	hu_chev(HUD_PAD + 7, 14, 9, hc.prim);
-	hud_text(11, HUD_PAD + 20, 15, "SYSTEM BOOT", hc.white, HL, 120);
-	hud_text(11, w - HUD_PAD - 12, 15, "ONLINE", hc.rx, HR, 70);
+	hud_text(11, HUD_PAD + 20, 15, HUD_ES("SYSTEM BOOT", "INICIANDO"), hc.white, HL, 120);
+	hud_text(11, w - HUD_PAD - 12, 15, HUD_ES("ONLINE", "LISTO"), hc.rx, HR, 70);
 	// the emblem: the signal ring (amber segments climbing round), a tick ring outside it, a deep disc inside
 	for (int y = -38; y <= 38; y++) {
 		int hw = 0;
@@ -3783,7 +3822,7 @@ static bool hud_splash_draw(const char *board_name, const char *line1, const cha
 	hud_text(24, cx, ny, "CAPSULE+", hc.prim, HC, w - 30);
 	int by = ny + 18, bw = 128;
 	hu_panel(cx - bw / 2, by, bw, 24, 7, HU_TL | HU_BR, hc.panel, hc.amber, 1);
-	hud_text(11, cx, by + 11, strcmp(CAPSULE_PLUS_VERSION, "dev") ? "BUILD V" CAPSULE_PLUS_VERSION : "TEST BUILD", hc.amber, HC, bw - 14);
+	hud_text(11, cx, by + 11, strcmp(CAPSULE_PLUS_VERSION, "dev") ? HUD_ES("BUILD V", "VERSI\xD3N ") CAPSULE_PLUS_VERSION : HUD_ES("TEST BUILD", "PRUEBA"), hc.amber, HC, bw - 14);
 	// the owner's lines (the CPS boot text)
 	int y = by + 42;
 	if (line1 != NULL && line1[0]) {

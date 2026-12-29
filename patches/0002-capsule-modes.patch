@@ -47235,7 +47235,7 @@ index 9b33f42..7667980 100644
  typedef const char *tr_id_t;
  #define TR_NONE		((tr_id_t)0)
 diff --git a/core/ui/lang/es.po b/core/ui/lang/es.po
-index a15c7d6..5785cdc 100644
+index a15c7d6..c596cee 100644
 --- a/core/ui/lang/es.po
 +++ b/core/ui/lang/es.po
 @@ -15,19 +15,19 @@ msgstr ""
@@ -47914,6 +47914,27 @@ index a15c7d6..5785cdc 100644
  #: core/ui/ui_dual.c core/ui/ui_screens.c
  msgctxt "CHIP_NO_TONE"
  msgid "No tone"
+@@ -1010,17 +1370,17 @@ msgstr "B es el canal actual: elige otro"
+ #: core/ui/ui_dual.c
+ msgctxt "DUAL_TOAST_ON"
+ msgid "Dual watch on"
+-msgstr "Doble escucha on"
++msgstr "Dual activo"
+ 
+ #: core/ui/ui_dual.c
+ msgctxt "DUAL_TOAST_OFF_ON_B"
+ msgid "Dual watch off: on B"
+-msgstr "Doble escucha off: en B"
++msgstr "Dual no: en B"
+ 
+ #: core/ui/ui_dual.c
+ msgctxt "DUAL_TOAST_OFF_ON_A"
+ msgid "Dual watch off: on A"
+-msgstr "Doble escucha off: en A"
++msgstr "Dual no: en A"
+ 
+ #: core/ui/ui_dual.c
+ msgctxt "DUAL_TOAST_BACK_AGAIN_STOPS"
 @@ -1097,6 +1457,11 @@ msgctxt "DUAL_TOAST_NO_OTHER_CHANNEL"
  msgid "{No other channel to watch|No other channel}"
  msgstr "{No hay otro canal para escuchar|No hay otro canal}"
@@ -47926,6 +47947,15 @@ index a15c7d6..5785cdc 100644
  #: core/ui/ui_dual.c
  msgctxt "DUAL_VALUE_DMR_CALL"
  msgid "DMR call"
+@@ -1115,7 +1480,7 @@ msgstr " a ti"
+ #: core/ui/ui_dual.c
+ msgctxt "DUAL_TOAST_OFF_ON"
+ msgid "Dual watch off: on "
+-msgstr "Doble escucha off: en "
++msgstr "Dual no: en "
+ 
+ #: core/ui/ui_dual.c
+ msgctxt "DUAL_TOAST_OFF_SCANNING"
 @@ -1172,7 +1537,7 @@ msgctxt "DUAL_TITLE"
  msgid "Dual Watch"
  msgstr "Doble escucha"

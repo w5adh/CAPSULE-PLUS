@@ -132,7 +132,7 @@ static __attribute__((noinline)) void hud_list_text(const radio_view_t *v, const
 		hud_text(sm ? 9 : 14, HUD_PAD + 4, cy, label, fg, HL, w - 2 * HUD_PAD - 8 - vw);
 	}
 	if (keys)
-		hud_keys(s, "OK", "BACK");
+		hud_keys(s, "OK", HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 }
 
@@ -157,7 +157,7 @@ static __attribute__((noinline)) int hud_page(const radio_view_t *v, const ui_st
 		gfx_fill(w - HUD_PAD - 3, top, 3, 3, hc.amber);
 	if (*first < max_first)
 		gfx_fill(w - HUD_PAD - 3, HUD_BAR_Y - 6, 3, 3, hc.amber);
-	hud_keys(s, max_first ? "UP/DN" : "", "BACK");
+	hud_keys(s, max_first ? HUD_ES("UP/DN", "SUB/BAJ") : "", HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 	return max_first;
 }
@@ -181,8 +181,8 @@ static __attribute__((noinline)) void hud_banner(const ui_state_t *s)
 	int cy = y + 4 + lh / 2;
 	hud_wrap(px, x0 + 5, cy, lh, bn->title, edge, tw, 0, nt);
 	hud_wrap(px, x0 + 5, cy + nt * lh, lh, bn->text, hc.white, tw, 0, nx);
-	const char *act = (bn->kind == UI_BANNER_MESSAGE || bn->kind == UI_BANNER_ZONE_OFFER) ? "# OPEN" :
-		(bn->kind == UI_BANNER_CALL_ALERT || bn->kind == UI_BANNER_PRIVATE) ? "# ACTIONS" : "BACK HIDE";
+	const char *act = (bn->kind == UI_BANNER_MESSAGE || bn->kind == UI_BANNER_ZONE_OFFER) ? HUD_ES("# OPEN", "# ABRIR") :
+		(bn->kind == UI_BANNER_CALL_ALERT || bn->kind == UI_BANNER_PRIVATE) ? HUD_ES("# ACTIONS", "# ACCIONES") : HUD_ES("BACK HIDE", "ATR\xC1S OCULTA");
 	cy += (nt + nx) * lh;
 	hud_text(px, x0 + 5, cy, act, hc.dim, HL, tw - 30);
 	if (!bn->hold) {
@@ -229,13 +229,13 @@ static __attribute__((noinline)) void hud_volume(const radio_view_t *v, const ui
 	if (s->volume)
 		sb_u32(&b, s->volume, 1);
 	else
-		sb_str(&b, "MUTED");
+		sb_str(&b, HUD_ES("MUTED", "MUDO"));
 	hud_clear();
 	hud_strip(v, s);
-	int top = hud_title(HUD_BODY_Y, "VOLUME", NULL, 0), h = HUD_BAR_Y - 2 - top;
+	int top = hud_title(HUD_BODY_Y, HUD_ES("VOLUME", "VOLUMEN"), NULL, 0), h = HUD_BAR_Y - 2 - top;
 	hud_text(sm ? 18 : 30, w / 2, top + h * 35 / 100, num, hc.prim, HC, w - 20);
 	hud_segments(sm ? 10 : 24, top + h * 65 / 100, w - (sm ? 16 : 44), sm ? 14 : 30, s->volume);
-	hud_keys(s, "OK", "BACK");
+	hud_keys(s, "OK", HUD_ES("BACK", "ATR\xC1S"));
 	ui_draw_banner(s);
 }
 
