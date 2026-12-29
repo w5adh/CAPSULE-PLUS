@@ -31,6 +31,10 @@ where you are licensed.
 
 Screens Capsule+ doesn't draw yet use the base firmware's layouts in Capsule+'s colors.
 
+## Channels
+
+The DM-32UV holds 4,096 channels; the other radios hold 1,024.
+
 ## Building
 
 The build needs `csky-elf-gcc`. GitHub Actions builds every push (`.github/workflows/build.yml`) in a public image
