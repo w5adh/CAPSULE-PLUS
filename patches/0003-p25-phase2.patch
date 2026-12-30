@@ -130,7 +130,7 @@ index 8cf8964d..e0b6bdd7 100644
  		*errs = pop64((x | (x >> 1)) & REG_LOW);
  		return *errs <= s->max_errs;
 diff --git a/core/air/air_softmodem.c b/core/air/air_softmodem.c
-index e10d3bab..9518726b 100644
+index e10d3bab..91055084 100644
 --- a/core/air/air_softmodem.c
 +++ b/core/air/air_softmodem.c
 @@ -85,7 +85,7 @@ static bool rate_ok(const air_profile_t *p, uint32_t rate_hz, uint16_t *step, ui
@@ -142,7 +142,7 @@ index e10d3bab..9518726b 100644
  		return false;
  	g = gcd32(rate_hz, out);
  	if (rate_hz / g + out / g > 0xFFFF)
-@@ -105,9 +105,9 @@ uint32_t air_softmodem_rx_fit(const air_profile_t *p, const hal_baseband_t *bb)
+@@ -105,19 +105,30 @@ uint32_t air_softmodem_rx_fit(const air_profile_t *p, const hal_baseband_t *bb)
  		return 0;
  	if (!rate_ok(p, bb->rx_rate_hz, &step, &den))
  		return 0;
@@ -155,16 +155,28 @@ index e10d3bab..9518726b 100644
  		return 0;
  	if (bb->rx_lo_hz > p->sym_rate / (p->levels == 4 ? 100 : 20))
  		return 0;
-@@ -118,6 +118,8 @@ void air_softmodem_rx_reset(air_softmodem_t *m)
+ 	return AIR_FIT_RX | AIR_FIT_SOFT;
+ }
+ 
++// The receive equalizer (hal_baseband_t.rx_eq), here because the soft modem's memory has no room for it: one soft modem
++// runs at a time. of: the modem it is set for (NULL none)
++static struct {
++	const air_softmodem_t *of;
++	const int16_t *taps;
++	int16_t in[AIR_SOFTMODEM_EQ_MAX];	// a ring, the newest at pos
++	uint8_t n, pos;
++} eq;
++
+ void air_softmodem_rx_reset(air_softmodem_t *m)
  {
  	memset(m->in, 0, sizeof m->in);
  	memset(m->sum, 0, sizeof m->sum);
-+	memset(m->eq_in, 0, sizeof m->eq_in);
-+	m->eq_pos = 0;
++	memset(eq.in, 0, sizeof eq.in);
++	eq.pos = 0;
  	m->acc = 0;
  	m->in_at = m->sum_at = 0;
  	m->pos = 0;
-@@ -143,6 +145,21 @@ void air_softmodem_rx_reset(air_softmodem_t *m)
+@@ -143,6 +154,23 @@ void air_softmodem_rx_reset(air_softmodem_t *m)
  	m->n = 0;
  }
  
@@ -178,15 +190,26 @@ index e10d3bab..9518726b 100644
 +		sum += (uint32_t)(taps[k] < 0 ? -taps[k] : taps[k]);
 +	if (sum >= 65536u)	// so the per-sample sum over 16-bit samples stays in 32 bits
 +		return false;
-+	m->eq = taps;
-+	m->eq_n = n;
++	memset(eq.in, 0, sizeof eq.in);
++	eq.of = m;
++	eq.taps = taps;
++	eq.n = n;
 +	return true;
 +}
 +
  bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t rate_hz, uint16_t counts_per_khz,
  			   air_softmodem_out_t out, void *ctx)
  {
-@@ -161,7 +178,7 @@ bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t
+@@ -150,6 +178,8 @@ bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t
+ 
+ 	if ((p->levels != 2 && p->levels != 4) || !rate_ok(p, rate_hz, &step, &den))
+ 		return false;
++	if (eq.of == m)
++		eq.of = NULL;
+ 	memset(m, 0, sizeof *m);
+ 	m->p = p;
+ 	m->out = out;
+@@ -161,7 +191,7 @@ bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t
  	// one for a 2-level square pulse. Smooth the root raised cosine pulse over three interpolated samples.
  	// The discriminator has already filtered a binary Gaussian pulse. Use its reconstructed samples directly
  	// to preserve the short transitions in the sync patterns.
@@ -195,21 +218,21 @@ index e10d3bab..9518726b 100644
  		 (p->levels == 2 && p->shape == AIR_SHAPE_GAUSS) ? 1 : 3;
  	m->gain_known = counts_per_khz != 0;
  	if (m->gain_known) {
-@@ -508,7 +525,20 @@ void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_t n, ui
+@@ -508,7 +538,20 @@ void air_softmodem_rx(air_softmodem_t *m, const int16_t *samples, uint16_t n, ui
  	}
  	m->running = true;
  	for (unsigned i = 0; i < n; i++) {
 -		int32_t x = samples[i], v = x - (m->dc >> 10);
 +		int32_t x = samples[i];
 +
-+		if (m->eq) {
++		if (eq.of == m) {
 +			// The taps run from the newest sample back
-+			unsigned q = m->eq_pos = (uint8_t)((m->eq_pos + 1u) & (AIR_SOFTMODEM_EQ_MAX - 1u));
++			unsigned q = eq.pos = (uint8_t)((eq.pos + 1u) & (AIR_SOFTMODEM_EQ_MAX - 1u));
 +			int32_t a = 0;
 +
-+			m->eq_in[q] = (int16_t)x;
-+			for (unsigned k = 0; k < m->eq_n; k++)
-+				a += (int32_t)m->eq[k] * m->eq_in[(q - k) & (AIR_SOFTMODEM_EQ_MAX - 1u)];
++			eq.in[q] = (int16_t)x;
++			for (unsigned k = 0; k < eq.n; k++)
++				a += (int32_t)eq.taps[k] * eq.in[(q - k) & (AIR_SOFTMODEM_EQ_MAX - 1u)];
 +			a >>= 14;
 +			x = a > 32767 ? 32767 : a < -32768 ? -32768 : a;
 +		}
@@ -218,7 +241,7 @@ index e10d3bab..9518726b 100644
  
  		if (!m->locked) {
 diff --git a/core/air/air_softmodem.h b/core/air/air_softmodem.h
-index 1e66ac23..1b351187 100644
+index 1e66ac23..bfbbcb03 100644
 --- a/core/air/air_softmodem.h
 +++ b/core/air/air_softmodem.h
 @@ -28,6 +28,8 @@ typedef void (*air_softmodem_out_t)(const air_chunk_t *c, void *ctx);
@@ -230,18 +253,7 @@ index 1e66ac23..1b351187 100644
  typedef struct {
  	const air_profile_t *p;
  	air_softmodem_out_t out;
-@@ -85,6 +87,10 @@ typedef struct {
- 	uint8_t sync_id;
- 	uint8_t flags;
- 	uint32_t t_chunk_us;
-+	// The receive equalizer (hal_baseband_t.rx_eq): NULL none; its input, a ring with the newest at eq_pos
-+	const int16_t *eq;
-+	uint8_t eq_n, eq_pos;
-+	int16_t eq_in[AIR_SOFTMODEM_EQ_MAX];
- 	int8_t soft[AIR_SOFTMODEM_CHUNK];	// (the hard symbols are sliced from these when the chunk goes out)
- } air_softmodem_t;
- 
-@@ -97,6 +103,8 @@ uint32_t air_softmodem_rx_fit(const air_profile_t *p, const hal_baseband_t *bb);
+@@ -97,6 +99,8 @@ uint32_t air_softmodem_rx_fit(const air_profile_t *p, const hal_baseband_t *bb);
  // when the rate can't be resampled
  bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t rate_hz, uint16_t counts_per_khz,
  			   air_softmodem_out_t out, void *ctx);
