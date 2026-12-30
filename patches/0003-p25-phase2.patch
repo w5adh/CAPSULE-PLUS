@@ -92,6 +92,43 @@ index f75ca078..46a23b80 100644
  $(if $(and $(call feature_on,P25),$(if $(call feature_on,DMR),,x)),$(error CONFIG_P25=y needs CONFIG_DMR=y (its talk groups are the codeplug's contacts)))
  $(if $(and $(call feature_on,NXDN),$(if $(call feature_on,DMR),,x)),$(error CONFIG_NXDN=y needs CONFIG_DMR=y (its voice is the DMR vocoder's)))
  $(if $(and $(call feature_on,M17_HIFI_DEC),$(if $(call feature_on,M17),,x)),$(error CONFIG_M17_HIFI_DEC=y needs CONFIG_M17=y))
+diff --git a/core/air/air_framer.c b/core/air/air_framer.c
+index 8cf8964d..e0b6bdd7 100644
+--- a/core/air/air_framer.c
++++ b/core/air/air_framer.c
+@@ -66,6 +66,9 @@ static int16_t sync_need(const air_sync_t *s)
+ 
+ static uint32_t syms_us(const air_framer_t *fr, uint16_t n)
+ {
++	// (a call a symbol, n small: 32 bits where they do, a 64-bit divide is a library call)
++	if (n < UINT32_MAX / 1000000u)
++		return n * 1000000u / fr->mode->profile.sym_rate;
+ 	return (uint32_t)(((uint64_t)n * 1000000u) / fr->mode->profile.sym_rate);
+ }
+ 
+@@ -149,11 +152,21 @@ static uint8_t sync_soft_errs(const air_framer_t *fr, const air_sync_t *s)
+ // sync where one was due) instead of taking the new ones whole. Without soft values: the dibits as given
+ static bool sync_match(air_framer_t *fr, const air_sync_t *s, bool track, uint8_t *errs)
+ {
+-	uint64_t x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
++	uint64_t x;
+ 	int16_t lvl, off, lvl0 = fr->lvl, off0 = fr->off;
+ 
+ 	if (fr->run < s->nsyms)
+ 		return false;
++	// Most symbols end here, on the pattern's last 16 alone: too many wrong signs (without soft values, wrong symbols
++	// are at least as many)
++	if (s->nsyms >= 16 && s->nsyms % 4 == 0) {
++		const uint8_t *e = &s->syms[s->nsyms / 4 - 4];
++		uint32_t last = (uint32_t)e[0] << 24 | (uint32_t)e[1] << 16 | (uint32_t)e[2] << 8 | e[3];
++
++		if (pop32(((uint32_t)fr->reg ^ last) & (uint32_t)REG_SIGN) > s->max_errs)
++			return false;
++	}
++	x = (fr->reg ^ sync_pat(s)) & sync_mask(s);
+ 	if (!fr->soft_in) {
+ 		*errs = pop64((x | (x >> 1)) & REG_LOW);
+ 		return *errs <= s->max_errs;
 diff --git a/core/air/air_softmodem.c b/core/air/air_softmodem.c
 index e10d3bab..9518726b 100644
 --- a/core/air/air_softmodem.c
@@ -181,7 +218,7 @@ index e10d3bab..9518726b 100644
  
  		if (!m->locked) {
 diff --git a/core/air/air_softmodem.h b/core/air/air_softmodem.h
-index 1e66ac23..1b351187 100644
+index 1e66ac23..393e9f14 100644
 --- a/core/air/air_softmodem.h
 +++ b/core/air/air_softmodem.h
 @@ -28,6 +28,8 @@ typedef void (*air_softmodem_out_t)(const air_chunk_t *c, void *ctx);
@@ -193,7 +230,24 @@ index 1e66ac23..1b351187 100644
  typedef struct {
  	const air_profile_t *p;
  	air_softmodem_out_t out;
-@@ -85,6 +87,10 @@ typedef struct {
+@@ -58,7 +60,6 @@ typedef struct {
+ 	uint8_t line_at;
+ 	uint8_t line_n;				// valid samples in it (saturates)
+ 	uint8_t phase;				// line_at modulo SPS: the sample phase, steps' index
+-	bool fitted;				// the sample before this one was fitted: last_q is its error
+ 	// The sync search's gate: per sample phase, one bit per symbol back (bit 0 the newest): that sample was above
+ 	// the one a symbol before it. A pattern is fitted only where the large steps of its last 17 symbols are all
+ 	// there but one
+@@ -67,7 +68,7 @@ typedef struct {
+ 	uint16_t gate_mask[AIR_SYNCS_MAX];	// ... and which bits are steps of four levels or more (0: no gate)
+ 	uint8_t valid;				// bit i: pattern i can be fitted (its length, more than one level)
+ 	// The sync search: the best fit so far of the peak being climbed
+-	uint16_t cand_q, cand_prev_q, last_q;	// fit errors (0xFFFF none): the candidate's, the sample's before it
++	uint16_t cand_q, cand_prev_q;		// fit errors (0xFFFF none): the candidate's, the sample's before it
+ 	int16_t cand_lvl, cand_off;		// x 256
+ 	uint8_t cand_sync;
+ 	uint8_t hold;				// samples before a new candidate may start (the far side of a peak)
+@@ -85,6 +86,10 @@ typedef struct {
  	uint8_t sync_id;
  	uint8_t flags;
  	uint32_t t_chunk_us;
@@ -204,7 +258,7 @@ index 1e66ac23..1b351187 100644
  	int8_t soft[AIR_SOFTMODEM_CHUNK];	// (the hard symbols are sliced from these when the chunk goes out)
  } air_softmodem_t;
  
-@@ -97,6 +103,8 @@ uint32_t air_softmodem_rx_fit(const air_profile_t *p, const hal_baseband_t *bb);
+@@ -97,6 +102,8 @@ uint32_t air_softmodem_rx_fit(const air_profile_t *p, const hal_baseband_t *bb);
  // when the rate can't be resampled
  bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t rate_hz, uint16_t counts_per_khz,
  			   air_softmodem_out_t out, void *ctx);
@@ -680,10 +734,10 @@ index 00000000..5688239a
 +#endif
 diff --git a/core/p25/p25p2_burst.c b/core/p25/p25p2_burst.c
 new file mode 100644
-index 00000000..7e674283
+index 00000000..9c6841e0
 --- /dev/null
 +++ b/core/p25/p25p2_burst.c
-@@ -0,0 +1,312 @@
+@@ -0,0 +1,321 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 The RadioFoundry Authors
 +// P25 Phase 2 outbound bursts: ISCH, DUID, voice frames, the signaling payload and the encryption sync (p25p2.h,
@@ -705,15 +759,21 @@ index 00000000..7e674283
 +	0x09048D9B72ull, 0x009DA3A171ull, 0x0058CBAA4Eull, 0x00343D8597ull,
 +};
 +#define ISCH_OFFSET	0x184229D461ull
-+#define ISCH_MASK	0xFFFFFFFFFFull
++
++// Bits set in a's 32 and b's 8. In bytes to the last step: the ISCH decoder counts 512 times a burst
++static uint8_t pop32_8(uint32_t a, uint32_t b)
++{
++	a -= (a >> 1) & 0x55555555u;
++	b -= (b >> 1) & 0x55u;
++	a = (a & 0x33333333u) + ((a >> 2) & 0x33333333u);
++	b = (b & 0x33u) + ((b >> 2) & 0x33u);
++	a = ((a + (a >> 4)) & 0x0F0F0F0Fu) + ((b + (b >> 4)) & 0x0Fu);
++	return (uint8_t)((a * 0x01010101u) >> 24);
++}
 +
 +static uint8_t pop40(uint64_t x)
 +{
-+	uint8_t n = 0;
-+
-+	for (x &= ISCH_MASK; x; x &= x - 1)
-+		n++;
-+	return n;
++	return pop32_8((uint32_t)x, (uint32_t)(x >> 32) & 0xFFu);
 +}
 +
 +uint64_t p25p2_isch_encode(uint16_t info)
@@ -730,10 +790,15 @@ index 00000000..7e674283
 +{
 +	uint8_t best = 41, ds = pop40(w ^ P25P2_S_ISCH), dc = pop40(w ^ P25P2_S_ISCH_CCH);
 +	uint16_t bi = 0;
-+	uint64_t cw = ISCH_OFFSET;
++	uint64_t x = w ^ ISCH_OFFSET;
 +
 +	if (dc < ds)
 +		ds = dc;
++	// The codewords are 16 bits apart and 14 from either sync: within the correction limit there is one match
++	if (ds <= P25P2_ISCH_CORRECT) {
++		*errs = ds;
++		return P25P2_ISCH_SYNC;
++	}
 +	// Every codeword in Gray code order: one row in or out per step
 +	for (uint16_t g = 0; g < 512; g++) {
 +		uint8_t d;
@@ -741,17 +806,15 @@ index 00000000..7e674283
 +		if (g) {
 +			uint8_t bit = (uint8_t)__builtin_ctz(g);	// Gray code g ^ (g >> 1) changes this bit at step g
 +
-+			cw ^= isch_row[8 - bit];
++			x ^= isch_row[8 - bit];
 +		}
-+		d = pop40(w ^ cw);
++		d = pop40(x);
 +		if (d < best) {
 +			best = d;
 +			bi = (uint16_t)(g ^ (g >> 1));
++			if (best <= P25P2_ISCH_CORRECT)
++				break;
 +		}
-+	}
-+	if (ds <= P25P2_ISCH_CORRECT && ds < best) {
-+		*errs = ds;
-+		return P25P2_ISCH_SYNC;
 +	}
 +	if (best > P25P2_ISCH_CORRECT)
 +		return P25P2_ISCH_NONE;
@@ -1682,10 +1745,10 @@ index 00000000..02421b2a
 +#endif
 diff --git a/core/p25/p25p2_scramble.c b/core/p25/p25p2_scramble.c
 new file mode 100644
-index 00000000..2ac7f0bb
+index 00000000..a7694c20
 --- /dev/null
 +++ b/core/p25/p25p2_scramble.c
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,76 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 The RadioFoundry Authors
 +// P25 Phase 2 scrambling (BBAC-1 7.2.5, p25p2.h, docs/spec/p25-phase2.md).
@@ -1722,6 +1785,17 @@ index 00000000..2ac7f0bb
 +	return out;
 +}
 +
++// The next four bits, the first in bit 3: bit 3 is the lowest tap, so no bit of the four depends on another
++static unsigned lfsr_next4(uint64_t *state)
++{
++	uint64_t s = *state;
++	uint32_t lo = (uint32_t)s, hi = (uint32_t)(s >> 32);
++	unsigned v = ((hi >> 8) ^ (uint32_t)(s >> 30) ^ (lo >> 16) ^ (lo >> 11) ^ (lo >> 5) ^ lo) & 15u;
++
++	*state = ((s << 4) | v) & SEED_MASK;
++	return (hi >> 8) & 15u;
++}
++
 +// Bits that are not scrambled (but still use their place in the sequence): the ISCH, the DUID and a FACCH's sync
 +static bool clear_bit(uint16_t j, bool sync)
 +{
@@ -1735,19 +1809,24 @@ index 00000000..2ac7f0bb
 +{
 +	uint64_t s = seed & SEED_MASK;
 +
-+	for (uint16_t i = 0; i < (uint16_t)(pos % P25P2_SF_BURSTS) * P25P2_BURST_BITS; i++)
-+		p25p2_lfsr_next(&s);
-+	for (uint16_t j = 0; j < P25P2_BURST_BITS; j++) {
-+		uint8_t b = p25p2_lfsr_next(&s);
++	// Four bits a step: up to 4000 are passed over ahead of a superframe's last bursts
++	for (unsigned i = (pos % P25P2_SF_BURSTS) * (P25P2_BURST_BITS / 4u); i; i--)
++		lfsr_next4(&s);
++	for (unsigned j = 0; j < P25P2_BURST_BITS; j += 4) {
++		unsigned b = lfsr_next4(&s);
 +
-+		if (b && !clear_bit(j, sync))
-+			burst[j >> 3] ^= (uint8_t)(0x80u >> (j & 7));
++		// A symbol is two bits
++		if (clear_bit((uint16_t)j, sync))
++			b &= 3u;
++		if (clear_bit((uint16_t)(j + 2u), sync))
++			b &= 12u;
++		burst[j >> 3] ^= (uint8_t)(j & 4u ? b : b << 4);
 +	}
 +}
 +
 +#endif
 diff --git a/core/radio/radio_p25.c b/core/radio/radio_p25.c
-index 68140421..3f9b2a63 100644
+index 68140421..5044da92 100644
 --- a/core/radio/radio_p25.c
 +++ b/core/radio/radio_p25.c
 @@ -28,6 +28,37 @@
@@ -1812,7 +1891,7 @@ index 68140421..3f9b2a63 100644
 +// On a Phase 2 voice channel the slot's receiver takes the engine's and the voice path's place (both stopped), above
 +// what the vocoder's decoder uses of lent memory; the follower stays above it too
  typedef struct {
- 	p25_engine_t eng;
+-	p25_engine_t eng;
 -#if CONFIG_AIR_AES
 -	uint8_t enc_key[AES256_KEY_BYTES];	// the channel's key (the engine's cfg.enc_key points here)
 -#endif
@@ -1852,6 +1931,7 @@ index 68140421..3f9b2a63 100644
 +#if CONFIG_IMBE
  	p25_voice_mem_t voice;
  #endif
++#endif
  } p25_mem_t;
 +#if P25_P2_RX && defined(HAL_VOCODER_LEND_BYTES)
 +_Static_assert(offsetof(p25_mem_t, trunk) >= HAL_VOCODER_DECODE_BYTES, "the follower is above the vocoder's decoder");
@@ -1859,7 +1939,7 @@ index 68140421..3f9b2a63 100644
  
  #ifdef HAL_VOCODER_LEND_BYTES
  // The platform's DMR vocoder lends its memory while P25 runs (hal_vocoder_t.lend): no copy here
-@@ -109,7 +172,34 @@ static bool trunk;			// the engine runs a trunked channel
+@@ -109,8 +172,35 @@ static bool trunk;			// the engine runs a trunked channel
  static radio_p25_trunk_view_t tview;	// the radio task's copy, for any task
  static uint8_t twhy;			// RADIO_P25T_WHY_* of the last PTT refused or request failed
  static bool ttx;			// the follower's transmit side is on
@@ -1872,8 +1952,8 @@ index 68140421..3f9b2a63 100644
 +#define P2_ON	p2_on
 +#else
 +#define P2_ON	false
-+#endif
-+
+ #endif
+ 
 +// The Phase 1 engine: NULL while P25 is off or on a Phase 2 voice channel (its memory is the slot's receiver's then)
 +static p25_engine_t *engine(void)
 +{
@@ -1888,12 +1968,13 @@ index 68140421..3f9b2a63 100644
 +#if P25_P2_RX
 +	if (p2_on)
 +		return &m->p2.cfg;
- #endif
++#endif
 +	return &m->eng.cfg;
 +}
- 
++
  void radio_p25_init(const hal_audio_t *audio)
  {
+ 	set = defaults;
 @@ -271,7 +361,7 @@ bool radio_p25_in_force(radio_p25_settings_t *out)
  
  	if (m == NULL)
@@ -2074,7 +2155,7 @@ index 68140421..3f9b2a63 100644
 +	p25_engine_cfg_t c = *cfg;
 +
 +#if CONFIG_IMBE
-+	p25VoiceBegin(&m->voice);
++	p25VoiceBegin(&m->voice, P25_VOICE_PRIME);
 +#endif
 +	if (!p25_engine_begin(&m->eng, board.air, &c, &h, NULL))
 +		stats.begin_fails++;
@@ -2534,56 +2615,36 @@ index 36f68fae..b64e7509 100644
  // A channel read from the codeplug, as the radio runs it: a live P25 conventional channel (kind 2), and with
 diff --git a/core/radio/voice_play.c b/core/radio/voice_play.c
 new file mode 100644
-index 00000000..5b77f8e8
+index 00000000..897270e2
 --- /dev/null
 +++ b/core/radio/voice_play.c
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,45 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 The RadioFoundry Authors
-+// DMR vocoder frames of another air mode to the speaker (voice_play.h)
++// DMR vocoder frames of another air mode to the speaker (voice_play.h). Capsule+: this base has no modem that plays
++// voice itself, so the MCU's vocoder alone; NXDN keeps its own path
 +#include "config.h"
-+#if CONFIG_P25_PHASE2	// (NXDN keeps its own path here)
++#if CONFIG_P25_PHASE2
 +#include <stddef.h>
 +#include "board.h"
 +#include "radio/voice_play.h"
 +#include "dmr/ambe/ambeVoice.h"
 +
-+static bool modem_playing;	// the provider's task, and close once the session is closed
-+
-+bool voice_play_modem(void)
-+{
-+	return board_modem_voice() && board.dmr != NULL && board.dmr->play_begin != NULL;
-+}
++bool voice_play_modem(void) { return false; }
 +
 +bool voice_play_can(void)
 +{
-+	return voice_play_modem() ||
-+	       (board.vocoder != NULL && board.vocoder->present != NULL && board.vocoder->present());
++	return board.vocoder != NULL && board.vocoder->present != NULL && board.vocoder->present();
 +}
 +
-+void voice_play_open(void)
-+{
-+	ambeVoiceStart();
-+}
++void voice_play_open(void) { ambeVoiceStart(); }
 +
-+void voice_play_close(void)
-+{
-+	// A call cut by the session's close never reached end: the modem's play stops here, or it holds the chip's
-+	// receiver
-+	if (modem_playing)
-+		board.dmr->play_end();
-+	modem_playing = false;
-+	ambeVoiceStop();
-+}
++void voice_play_close(void) { ambeVoiceStop(); }
 +
 +bool voice_play_begin(void)
 +{
 +	const dmr_voice_sink_t *s = ambeVoiceSink();
 +
-+	if (voice_play_modem()) {
-+		modem_playing = board.dmr->play_begin();
-+		return modem_playing;
-+	}
 +	s->begin(NULL, s->ctx);
 +	return true;
 +}
@@ -2592,12 +2653,6 @@ index 00000000..5b77f8e8
 +{
 +	const dmr_voice_sink_t *s = ambeVoiceSink();
 +
-+	if (voice_play_modem()) {
-+		if (!modem_playing)
-+			return false;
-+		board.dmr->play_frame(frame);
-+		return true;
-+	}
 +	s->frame(frame, s->ctx);
 +	return false;
 +}
@@ -2606,15 +2661,8 @@ index 00000000..5b77f8e8
 +{
 +	const dmr_voice_sink_t *s = ambeVoiceSink();
 +
-+	if (voice_play_modem()) {
-+		if (modem_playing)
-+			board.dmr->play_end();
-+		modem_playing = false;
-+		return;
-+	}
 +	s->end(s->ctx);
 +}
-+
 +#endif
 diff --git a/core/radio/voice_play.h b/core/radio/voice_play.h
 new file mode 100644
