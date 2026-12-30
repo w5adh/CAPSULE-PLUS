@@ -47,6 +47,17 @@ jobs:
           name: capsule-plus-dm32
           path: dist/
           if-no-files-found: error
+      # test branch only: the image where it can be fetched with git
+      - name: Publish the test image to p25p2-files
+        if: github.ref_name == 'p25p2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir /tmp/files && cp dist/* /tmp/files/ && cd /tmp/files
+          git init -q -b p25p2-files && git config user.name ci && git config user.email ci@users.noreply.github.com
+          git add -A && git commit -qm "Phase 2 test image"
+          git push -q -f "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" p25p2-files
 
   # The TYT radios (MD-380, MD-UV380): built to see that the base and Capsule+'s changes build for them and fit; not
   # published yet (their small-screen Capsule+ interface comes first)
