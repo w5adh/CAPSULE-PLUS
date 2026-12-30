@@ -218,7 +218,7 @@ index e10d3bab..9518726b 100644
  
  		if (!m->locked) {
 diff --git a/core/air/air_softmodem.h b/core/air/air_softmodem.h
-index 1e66ac23..393e9f14 100644
+index 1e66ac23..1b351187 100644
 --- a/core/air/air_softmodem.h
 +++ b/core/air/air_softmodem.h
 @@ -28,6 +28,8 @@ typedef void (*air_softmodem_out_t)(const air_chunk_t *c, void *ctx);
@@ -230,24 +230,7 @@ index 1e66ac23..393e9f14 100644
  typedef struct {
  	const air_profile_t *p;
  	air_softmodem_out_t out;
-@@ -58,7 +60,6 @@ typedef struct {
- 	uint8_t line_at;
- 	uint8_t line_n;				// valid samples in it (saturates)
- 	uint8_t phase;				// line_at modulo SPS: the sample phase, steps' index
--	bool fitted;				// the sample before this one was fitted: last_q is its error
- 	// The sync search's gate: per sample phase, one bit per symbol back (bit 0 the newest): that sample was above
- 	// the one a symbol before it. A pattern is fitted only where the large steps of its last 17 symbols are all
- 	// there but one
-@@ -67,7 +68,7 @@ typedef struct {
- 	uint16_t gate_mask[AIR_SYNCS_MAX];	// ... and which bits are steps of four levels or more (0: no gate)
- 	uint8_t valid;				// bit i: pattern i can be fitted (its length, more than one level)
- 	// The sync search: the best fit so far of the peak being climbed
--	uint16_t cand_q, cand_prev_q, last_q;	// fit errors (0xFFFF none): the candidate's, the sample's before it
-+	uint16_t cand_q, cand_prev_q;		// fit errors (0xFFFF none): the candidate's, the sample's before it
- 	int16_t cand_lvl, cand_off;		// x 256
- 	uint8_t cand_sync;
- 	uint8_t hold;				// samples before a new candidate may start (the far side of a peak)
-@@ -85,6 +86,10 @@ typedef struct {
+@@ -85,6 +87,10 @@ typedef struct {
  	uint8_t sync_id;
  	uint8_t flags;
  	uint32_t t_chunk_us;
@@ -258,7 +241,7 @@ index 1e66ac23..393e9f14 100644
  	int8_t soft[AIR_SOFTMODEM_CHUNK];	// (the hard symbols are sliced from these when the chunk goes out)
  } air_softmodem_t;
  
-@@ -97,6 +102,8 @@ uint32_t air_softmodem_rx_fit(const air_profile_t *p, const hal_baseband_t *bb);
+@@ -97,6 +103,8 @@ uint32_t air_softmodem_rx_fit(const air_profile_t *p, const hal_baseband_t *bb);
  // when the rate can't be resampled
  bool air_softmodem_rx_open(air_softmodem_t *m, const air_profile_t *p, uint32_t rate_hz, uint16_t counts_per_khz,
  			   air_softmodem_out_t out, void *ctx);
@@ -435,7 +418,7 @@ index c703c5c7..d73c985e 100644
  unsigned fec_rs63_n(fec_rs_code_t code);
  unsigned fec_rs63_k(fec_rs_code_t code);
 diff --git a/core/p25/p25_follow.c b/core/p25/p25_follow.c
-index 3648b897..70f96ec0 100644
+index 3648b897..5943ce9e 100644
 --- a/core/p25/p25_follow.c
 +++ b/core/p25/p25_follow.c
 @@ -367,12 +367,16 @@ static bool consider(p25_follow_t *f, uint8_t op, bool patched, bool unit, uint1
@@ -497,7 +480,7 @@ index 3648b897..70f96ec0 100644
 +		if (f->cfg->flags & P25_FOLLOW_SKIP_ENC) {
 +			count(&f->view.enc_skip);
 +			refuse(f, P25_REFUSE_ENC, f->view.tg);
-+			leave(f, LEAVE_ENC, now);
++			leave(f, LEAVE_ENC_VOICE, now);
 +		}
 +		break;
 +	default:
