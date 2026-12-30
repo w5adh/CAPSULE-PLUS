@@ -1826,7 +1826,7 @@ index 00000000..a7694c20
 +
 +#endif
 diff --git a/core/radio/radio_p25.c b/core/radio/radio_p25.c
-index 68140421..5044da92 100644
+index 68140421..8a614dbd 100644
 --- a/core/radio/radio_p25.c
 +++ b/core/radio/radio_p25.c
 @@ -28,6 +28,37 @@
@@ -1939,7 +1939,7 @@ index 68140421..5044da92 100644
  
  #ifdef HAL_VOCODER_LEND_BYTES
  // The platform's DMR vocoder lends its memory while P25 runs (hal_vocoder_t.lend): no copy here
-@@ -109,8 +172,35 @@ static bool trunk;			// the engine runs a trunked channel
+@@ -109,7 +172,34 @@ static bool trunk;			// the engine runs a trunked channel
  static radio_p25_trunk_view_t tview;	// the radio task's copy, for any task
  static uint8_t twhy;			// RADIO_P25T_WHY_* of the last PTT refused or request failed
  static bool ttx;			// the follower's transmit side is on
@@ -1952,8 +1952,8 @@ index 68140421..5044da92 100644
 +#define P2_ON	p2_on
 +#else
 +#define P2_ON	false
- #endif
- 
++#endif
++
 +// The Phase 1 engine: NULL while P25 is off or on a Phase 2 voice channel (its memory is the slot's receiver's then)
 +static p25_engine_t *engine(void)
 +{
@@ -1968,13 +1968,12 @@ index 68140421..5044da92 100644
 +#if P25_P2_RX
 +	if (p2_on)
 +		return &m->p2.cfg;
-+#endif
+ #endif
 +	return &m->eng.cfg;
 +}
-+
+ 
  void radio_p25_init(const hal_audio_t *audio)
  {
- 	set = defaults;
 @@ -271,7 +361,7 @@ bool radio_p25_in_force(radio_p25_settings_t *out)
  
  	if (m == NULL)
@@ -2493,7 +2492,7 @@ index 68140421..5044da92 100644
  		voice_tx(true);
  #if CONFIG_IMBE
  		if (board.audio != NULL && !p25VoiceStreaming()) {
-@@ -1036,33 +1456,48 @@ bool radio_p25_tx_go(void)
+@@ -1036,30 +1456,38 @@ bool radio_p25_tx_go(void)
  
  void radio_p25_tx_stop(void)
  {
@@ -2539,16 +2538,6 @@ index 68140421..5044da92 100644
  	}
  }
  
-+static bool p25_tx_failed(void)
-+{
-+	p25_engine_t *e = engine();
-+
-+	return e != NULL && p25_engine_tx_failed(e);
-+}
-+
- const radio_air_ops_t radio_p25_air = {
- 	radio_p25_running, NULL, radio_p25_tx_prepare, radio_p25_tx_go, radio_p25_tx_stop, radio_p25_tx_abort,
- 	radio_p25_tx_state, radio_p25_tx_clear, NULL,
 diff --git a/core/radio/radio_p25.h b/core/radio/radio_p25.h
 index 36f68fae..b64e7509 100644
 --- a/core/radio/radio_p25.h
