@@ -16274,10 +16274,140 @@ index d91056f..4016326 100644
  
  // Bumped on every change (edits, and codeplug_reload after the CPS wrote the image)
 diff --git a/core/codeplug/codeplug_kv.c b/core/codeplug/codeplug_kv.c
-index 07cc4e3..8612d85 100644
+index 07cc4e3..e552338 100644
 --- a/core/codeplug/codeplug_kv.c
 +++ b/core/codeplug/codeplug_kv.c
-@@ -226,6 +226,35 @@ codeplug_kv_state_t codeplug_kv_info(uint16_t *length, uint16_t *entries)
+@@ -67,13 +67,12 @@ static bool walk_ok(const uint8_t *data, uint16_t len, uint16_t *count)
+ 
+ // The area in flash, checked (magic, version, bounds, CRC, every entry inside the data). On CODEPLUG_KV_VALID: where
+ // the data starts, its length and its CRC. Under storage_lock
+-static codeplug_kv_state_t check_flash(uint32_t *data, uint16_t *len, uint16_t *count, uint32_t *crc)
++static codeplug_kv_state_t check_at(uint32_t a, uint32_t *data, uint16_t *len, uint16_t *count, uint32_t *crc)
+ {
+ 	uint8_t b[CODEPLUG_KV_HDR];	// small chunks: no RAM of its own, little stack (the debug link's view runs deep)
+-	uint32_t a;
+ 	uint16_t hdr;
+ 	*count = 0;
+-	if (!area_addr(&a) || !board.flash->read(a, b, CODEPLUG_KV_HDR)) {
++	if (!board.flash->read(a, b, CODEPLUG_KV_HDR)) {
+ 		return CODEPLUG_KV_EMPTY;
+ 	}
+ 	codeplug_kv_state_t s = header(b, &hdr, len, crc);
+@@ -104,6 +103,20 @@ static codeplug_kv_state_t check_flash(uint32_t *data, uint16_t *len, uint16_t *
+ 	return CODEPLUG_KV_VALID;
+ }
+ 
++static codeplug_kv_state_t check_flash(uint32_t *data, uint16_t *len, uint16_t *count, uint32_t *crc)
++{
++	uint32_t a;
++	*count = 0;
++	return area_addr(&a) ? check_at(a, data, len, count, crc) : CODEPLUG_KV_EMPTY;
++}
++
++// The continuation the head's bytes 12-15 name (codeplug-settings.md 2.4): 0 none. Capsule+ takes its two slots only
++static uint32_t tail_offset(const uint8_t h[CODEPLUG_KV_HDR])
++{
++	uint32_t off = get32(&h[12]);
++	return off == CODEPLUG_KV_TAIL_A || off == CODEPLUG_KV_TAIL_B ? off : 0u;
++}
++
+ codeplug_kv_state_t codeplug_kv_check(const uint8_t *sector)
+ {
+ 	uint16_t hdr, len, count;
+@@ -132,8 +145,15 @@ static bool walk_data(codeplug_kv_cursor_t *c, uint32_t *data)
+ {
+ 	uint32_t a, crc;
+ 	uint16_t len, count, hdr;
++	uint8_t h[CODEPLUG_KV_HDR];
++	if (!area_addr(&a)) {
++		return false;
++	}
++	if (c->tail != 0) {
++		a = a - CODEPLUG_KV_ADDR + c->tail;
++	}
+ 	if (c->hdr == 0) {
+-		if (check_flash(data, &len, &count, &crc) != CODEPLUG_KV_VALID || !area_addr(&a)) {
++		if (check_at(a, data, &len, &count, &crc) != CODEPLUG_KV_VALID) {
+ 			return false;
+ 		}
+ 		c->crc = crc;
+@@ -141,8 +161,7 @@ static bool walk_data(codeplug_kv_cursor_t *c, uint32_t *data)
+ 		c->hdr = (uint8_t)(*data - a);
+ 		return true;
+ 	}
+-	uint8_t h[CODEPLUG_KV_HDR];
+-	if (!area_addr(&a) || !board.flash->read(a, h, sizeof(h)) || header(h, &hdr, &len, &crc) != CODEPLUG_KV_VALID ||
++	if (!board.flash->read(a, h, sizeof(h)) || header(h, &hdr, &len, &crc) != CODEPLUG_KV_VALID ||
+ 	    hdr != c->hdr || len != c->len || crc != c->crc) {
+ 		return false;
+ 	}
+@@ -150,6 +169,24 @@ static bool walk_data(codeplug_kv_cursor_t *c, uint32_t *data)
+ 	return true;
+ }
+ 
++// The walk goes on into the continuation: false when there is none
++static bool walk_tail(codeplug_kv_cursor_t *c)
++{
++	uint32_t a, off;
++	uint8_t h[CODEPLUG_KV_HDR];
++	if (c->tail != 0 || c->hi < CODEPLUG_KEY_CH_TAG || !area_addr(&a) || !board.flash->read(a, h, sizeof(h)) ||
++	    (off = tail_offset(h)) == 0) {
++		return false;
++	}
++	c->head_len = c->len;
++	c->head_hdr = c->hdr;
++	c->tail = (uint16_t)off;
++	c->hdr = 0;
++	c->at = 0;
++	c->first = CODEPLUG_KV_NONE;
++	return true;
++}
++
+ // Whether an entry from offset from up to the one at end has key k (a walk's duplicate check, in flash)
+ static bool seen_flash(uint32_t data, uint32_t from, uint32_t end, uint16_t k)
+ {
+@@ -162,12 +199,19 @@ static bool seen_flash(uint32_t data, uint32_t from, uint32_t end, uint16_t k)
+ 	return false;
+ }
+ 
++// Whether the head, as the walk found it, has key k
++static bool head_has(const codeplug_kv_cursor_t *c, uint16_t k)
++{
++	uint32_t a;
++	return !area_addr(&a) || seen_flash(a + c->head_hdr, 0, c->head_len, k);
++}
++
+ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t max)
+ {
+ 	uint32_t data;
+ 	int found = -1;
+ 	storage_lock();
+-	if (!c->done && walk_data(c, &data)) {
++	while (found < 0 && !c->done && walk_data(c, &data)) {
+ 		uint8_t e[ENTRY_HDR];
+ 		while (found < 0 && c->at < c->len && board.flash->read(data + c->at, e, ENTRY_HDR)) {
+ 			uint16_t k = get16(e), n = get16(&e[2]);
+@@ -181,12 +225,19 @@ int codeplug_kv_next(codeplug_kv_cursor_t *c, uint16_t *key, void *buf, uint16_t
+ 			} else if (seen_flash(data, c->first, at, k)) {
+ 				continue;	// a later entry of a key: no reader takes it (docs/spec/codeplug-settings.md 4)
+ 			}
++			// the head's entry of a key counts over the continuation's (the radio writes to the head)
++			if (c->tail != 0 && head_has(c, k)) {
++				continue;
++			}
+ 			if (max != 0 && !board.flash->read(data + at + ENTRY_HDR, buf, n < max ? n : max)) {
+ 				break;
+ 			}
+ 			*key = k;
+ 			found = n;
+ 		}
++		if (found < 0 && !walk_tail(c)) {
++			break;
++		}
+ 	}
+ 	c->done = found < 0;
+ 	storage_unlock();
+@@ -226,6 +277,35 @@ codeplug_kv_state_t codeplug_kv_info(uint16_t *length, uint16_t *entries)
  	return s;
  }
  
@@ -16313,7 +16443,7 @@ index 07cc4e3..8612d85 100644
  bool codeplug_kv_keep(uint32_t addr, const uint8_t *sector)
  {
  	uint32_t a, data, crc;
-@@ -239,9 +268,56 @@ bool codeplug_kv_keep(uint32_t addr, const uint8_t *sector)
+@@ -239,9 +319,56 @@ bool codeplug_kv_keep(uint32_t addr, const uint8_t *sector)
  	return s == CODEPLUG_KV_NEWER || (s == CODEPLUG_KV_VALID && codeplug_kv_check(sector) != CODEPLUG_KV_VALID);
  }
  
@@ -16321,7 +16451,8 @@ index 07cc4e3..8612d85 100644
 +// A restricted snapshot omits key material. When an owner writes it back, carry over the
 +// installed keys. The journal receives a complete sector only after every old record fits.
 +static bool restore_private_keys(uint32_t addr, uint8_t *sector)
-+{
+ {
+-	return codeplug_kv_keep(addr, sector) || storage_sector_write(addr, sector);
 +	uint32_t data, crc;
 +	uint16_t length, count;
 +	uint8_t probe[CODEPLUG_KV_HDR];
@@ -16353,8 +16484,7 @@ index 07cc4e3..8612d85 100644
 +}
 +
 +bool codeplug_kv_commit(uint32_t addr, uint8_t *sector)
- {
--	return codeplug_kv_keep(addr, sector) || storage_sector_write(addr, sector);
++{
 +	uint32_t area;
 +	if (codeplug_kv_keep(addr, sector))
 +		return true;
@@ -16372,11 +16502,76 @@ index 07cc4e3..8612d85 100644
  }
  
  // Whether an entry before the one at end has key k
+@@ -323,6 +450,45 @@ static bool apply(uint8_t *d, uint16_t *len, uint32_t room, const codeplug_kv_op
+ 	return true;
+ }
+ 
++// Where the continuation the head b names holds key: the entry's address and whole size, 0 if not there
++static uint32_t tail_find(const uint8_t *b, uint16_t key, uint32_t *size)
++{
++	uint32_t a, data, crc, off = tail_offset(b);
++	uint16_t len, count;
++	uint8_t e[ENTRY_HDR];
++	if (off == 0 || !area_addr(&a) ||
++	    check_at(a - CODEPLUG_KV_ADDR + off, &data, &len, &count, &crc) != CODEPLUG_KV_VALID) {
++		return 0;
++	}
++	for (uint32_t at = 0; at < len && board.flash->read(data + at, e, ENTRY_HDR); at += ENTRY_HDR + get16(&e[2])) {
++		if (get16(e) == key) {
++			*size = ENTRY_HDR + get16(&e[2]);
++			return data + at;
++		}
++	}
++	return 0;
++}
++
++// An op on a key the continuation holds (it is never rewritten here): a removal becomes a one-byte head entry, which
++// no tag reader takes, over it; a write of the front first brings the whole entry into the head
++static bool apply_over(const uint8_t *b, uint8_t *d, uint16_t *len, uint32_t room, const codeplug_kv_op_t *op, bool *changed)
++{
++	static const uint8_t none = 0;
++	uint32_t size = 0, from = tail_find(b, op->key, &size);
++	if (from != 0 && op->len == CODEPLUG_KV_REMOVE) {
++		codeplug_kv_op_t dead = { op->key, 1, &none };
++		return apply(d, len, room, &dead, changed);
++	}
++	if (from != 0 && (op->len & CODEPLUG_KV_HEAD) != 0 && !seen(d, *len, op->key)) {
++		if (*len + size > room || !board.flash->read(from, &d[*len], size)) {
++			return false;
++		}
++		*len = (uint16_t)(*len + size);
++		*changed = true;
++	}
++	return apply(d, len, room, op, changed);
++}
++
+ // Apply the ops to the area in b (a whole sector); with *changed, b is the new area: later entries of any key dropped
+ // (no reader sees them), the rest 0xFF, the header and CRC made. A sector that isn't a valid area starts a new one.
+ // False if an op doesn't fit or the area is a newer version
+@@ -343,7 +509,7 @@ static bool edit(uint8_t *b, const codeplug_kv_op_t *ops, uint8_t n, bool *chang
+ 	uint32_t room = STORAGE_SECTOR - hdr;
+ 	*changed = false;
+ 	for (uint8_t i = 0; i < n; i++) {
+-		if (!apply(d, &len, room, &ops[i], changed)) {
++		if (!apply_over(b, d, &len, room, &ops[i], changed)) {
+ 			return false;
+ 		}
+ 	}
 diff --git a/core/codeplug/codeplug_kv.h b/core/codeplug/codeplug_kv.h
-index 78baf20..0b8fd1c 100644
+index 78baf20..552373f 100644
 --- a/core/codeplug/codeplug_kv.h
 +++ b/core/codeplug/codeplug_kv.h
-@@ -24,6 +24,9 @@
+@@ -10,6 +10,9 @@
+ #include "codeplug/codeplug.h"	// CODEPLUG_DMR_ID_MAX
+ 
+ #define CODEPLUG_KV_ADDR	0xE000u		// in the EEPROM image: one STORAGE_SECTOR
++// Where the continuation may be (Capsule+). The second overlaps the color startup picture, so it is used only when free
++#define CODEPLUG_KV_TAIL_A	0xF000u
++#define CODEPLUG_KV_TAIL_B	0xD000u
+ #define CODEPLUG_KV_MAGIC	0x564B4652u	// bytes 52 46 4B 56, "RFKV"
+ #define CODEPLUG_KV_VERSION	1u
+ #define CODEPLUG_KV_HDR		16u		// the header length this version writes
+@@ -24,6 +27,9 @@
  // Tier III systems' own records, key = base + system (docs/spec/dmr-trunking-codeplug.md 5)
  #define CODEPLUG_KEY_T3_POLL	0x0800u		// the short data poll setting and reply, 0x0800-0x08FF
  #define CODEPLUG_KEY_T3_SUPL	0x0900u		// the supplementary user data the radio offers, 0x0900-0x09FF
@@ -16386,7 +16581,7 @@ index 78baf20..0b8fd1c 100644
  
  // Key families (record lists): record n is base + n (docs/spec/channel-modes.md 3). Every range is reserved whole,
  // so a later mode never renumbers
-@@ -31,12 +34,27 @@
+@@ -31,12 +37,27 @@
  #define CODEPLUG_KEY_SYS_CHAN	0x0200u		// system entries: sites, channels, plan rows (0x0200-0x02FF)
  #define CODEPLUG_KEY_SYS_KEY	0x0300u		// a system's own secret, key = 0x0300 + system (0x0300-0x03FF)
  #define CODEPLUG_KEY_CH_TAG	0x0400u		// channel tags, 0x0400 + channel - 1 (0x0400-0x07FF)
@@ -16414,7 +16609,17 @@ index 78baf20..0b8fd1c 100644
  // How a key's value is encoded (docs/spec/codeplug-settings.md 3.1): the encoding, never a width. A type is never
  // redefined, only grown by appending bytes
  enum {
-@@ -161,10 +179,12 @@ codeplug_kv_state_t codeplug_kv_check(const uint8_t *sector);
+@@ -131,6 +152,9 @@ typedef struct {
+ 	uint16_t at;		// the next entry, from the data's start
+ 	uint16_t first;		// the first entry in range (CODEPLUG_KV_NONE: none yet), where a duplicate check starts
+ 	uint16_t lo, hi;
++	uint16_t tail;		// the continuation being walked (its EEPROM offset), 0: the head
++	uint16_t head_len;	// the head's data, for the duplicate check while in the continuation
++	uint8_t head_hdr;
+ } codeplug_kv_cursor_t;
+ #define CODEPLUG_KV_NONE	0xFFFFu
+ void codeplug_kv_begin(codeplug_kv_cursor_t *c, uint16_t lo, uint16_t hi);
+@@ -161,10 +185,12 @@ codeplug_kv_state_t codeplug_kv_check(const uint8_t *sector);
  // A raw write of sector (STORAGE_SECTOR bytes) at flash address addr, for every path that commits the EEPROM image's
  // sectors (CPS shim, fast CPS, TFTP): the sector is written through the journal unless codeplug_kv_keep says the
  // radio's stays, which counts as written. False only when the write failed
@@ -16877,7 +17082,7 @@ index 7f1c7fd..4fe05c3 100644
  #error "an APRS sub-feature is on without its parent (APRS_RX needs APRS_AFSK; APRS_IGATE needs APRS_RX and HOSTLINK)"
  #endif
 diff --git a/core/cps/cps_fast.c b/core/cps/cps_fast.c
-index a2eb4c1..b87626c 100644
+index a2eb4c1..030f683 100644
 --- a/core/cps/cps_fast.c
 +++ b/core/cps/cps_fast.c
 @@ -15,6 +15,7 @@
@@ -16923,6 +17128,15 @@ index a2eb4c1..b87626c 100644
  // A block's CRC-32 and whether it is all 0xFF, as the image shows it (the live VFO in VFO A)
  static bool block_hash(uint32_t off, uint32_t *crc, bool *blank)
  {
+@@ -305,7 +326,7 @@ static size_t op_info(uint8_t *out)
+ 	uint32_t cap = stage_cap();
+ 	out[0] = DL_ST_OK;
+ 	out[1] = CPSF_VERSION;
+-	out[2] = (uint8_t)((cap != 0 ? 1u : 0u) | (storage_ready() ? 2u : 0u));
++	out[2] = (uint8_t)((cap != 0 ? 1u : 0u) | (storage_ready() ? 2u : 0u) | 4u);	// 4: reads the settings continuation
+ 	put16(&out[3], CPSF_BLOCK);
+ 	out[5] = CPSF_SUMS_MAX;
+ 	out[6] = CPSF_DATA_MAX;
 @@ -318,7 +339,7 @@ static size_t op_info(uint8_t *out)
  	return 27;
  }
@@ -89886,6 +90100,100 @@ index 6991b12..4b04dbe 100644
  	test_unread();
  	test_zones();
  #if CONFIG_DMR
+diff --git a/tests/host/codeplugKvTest.c b/tests/host/codeplugKvTest.c
+index 16178a6..b07a61e 100644
+--- a/tests/host/codeplugKvTest.c
++++ b/tests/host/codeplugKvTest.c
+@@ -42,6 +42,7 @@ static void fresh(void)
+ 	codeplug_init();
+ }
+ 
++static uint32_t get32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+ static void put16(uint8_t *p, uint32_t v) { p[0] = (uint8_t)v; p[1] = (uint8_t)(v >> 8); }
+ static void put32(uint8_t *p, uint32_t v) { put16(p, v); put16(p + 2, v >> 16); }
+ 
+@@ -586,8 +587,81 @@ static void test_power_cut(void)
+ 	CHECK(o > 0 && nw > 0);
+ }
+ 
++// An area with a continuation: the head's keys, then the second sector's, the head's winning
++static void test_tail(void)
++{
++	fresh();
++	uint8_t d[64], v[8];
++	uint16_t n = entry(d, 0x0400, "a", 1);
++	raw_area(d, n, 1, 16, false);
++	uint8_t *t = &sim_flash_data[EE + 0xF000u];
++	memcpy(t, &sim_flash_data[AREA], STORAGE_SECTOR);
++	uint16_t m = entry(d, 0x0400, "z", 1);
++	m = (uint16_t)(m + entry(d + m, 0x0401, "b", 1));
++	raw_area(d, m, 1, 16, false);
++	memcpy(t, &sim_flash_data[AREA], STORAGE_SECTOR);
++	raw_area(d, entry(d, 0x0400, "a", 1), 1, 16, false);
++	CHECK(codeplug_kv_get(0x0401, v, sizeof(v)) == -1);	// not named: not read
++	put32(&sim_flash_data[AREA + 12], 0xF000u);
++	CHECK(codeplug_kv_get(0x0401, v, sizeof(v)) == 1 && v[0] == 'b');
++	CHECK(codeplug_kv_get(0x0400, v, sizeof(v)) == 1 && v[0] == 'a');
++	codeplug_kv_cursor_t c;
++	uint16_t k;
++	int count = 0;
++	codeplug_kv_begin(&c, 0x0400, 0x07FF);
++	while (codeplug_kv_next(&c, &k, v, sizeof(v)) >= 0)
++		count++;
++	CHECK(count == 2);
++	// a front write brings the whole entry up; a removal hides the continuation's
++	uint8_t two[2] = { 'q', 'r' };
++	codeplug_kv_op_t op = { 0x0401, (uint16_t)(1 | CODEPLUG_KV_HEAD), two };
++	CHECK(codeplug_kv_write(&op, 1));
++	CHECK(codeplug_kv_get(0x0401, v, sizeof(v)) == 1 && v[0] == 'q');
++	CHECK(codeplug_kv_remove(0x0401));
++	CHECK(codeplug_kv_get(0x0401, v, sizeof(v)) == 1 && v[0] == 0);
++	CHECK(get32(&sim_flash_data[AREA + 12]) == 0xF000u);
++	t[18] ^= 1;	// a damaged continuation: the head alone
++	CHECK(codeplug_kv_get(0x0400, v, sizeof(v)) == 1);
++	put32(&sim_flash_data[AREA + 12], 0x3000u);	// not one of the slots
++	CHECK(codeplug_kv_remove(0x0401));
++	CHECK(codeplug_kv_get(0x0401, v, sizeof(v)) == -1);
++
++	// the editor's own image of a large codeplug (run with KV_DIR set)
++	const char *dir = getenv("KV_DIR");
++	if (dir == NULL)
++		return;
++	fresh();
++	char path[256], line[600];
++	snprintf(path, sizeof(path), "%s/ee.bin", dir);
++	FILE *f = fopen(path, "rb");
++	CHECK(f != NULL && fread(&sim_flash_data[EE], 1, 0x10000, f) == 0x10000);
++	fclose(f);
++	snprintf(path, sizeof(path), "%s/keys.txt", dir);
++	f = fopen(path, "r");
++	int total = 0, good = 0;
++	while (f != NULL && fgets(line, sizeof(line), f)) {
++		unsigned key, len;
++		char hex[512];
++		uint8_t got[256];
++		if (sscanf(line, "%u %u %511s", &key, &len, hex) != 3)
++			continue;
++		total++;
++		bool same = codeplug_kv_get((uint16_t)key, got, sizeof(got)) == (int)len;
++		for (unsigned i = 0; same && i < len; i++) {
++			unsigned b;
++			sscanf(&hex[2 * i], "%2x", &b);
++			same = got[i] == b;
++		}
++		good += same;
++	}
++	fclose(f);
++	printf("editor image: %d of %d channel tags read\n", good, total);
++	CHECK(total > 0 && good == total);
++}
++
+ int main(void)
+ {
++	test_tail();
+ 	test_blank();
+ 	test_edits();
+ 	test_foreign();
 diff --git a/tests/host/codeplugTagTest.c b/tests/host/codeplugTagTest.c
 index 9eae4ce..f28cb93 100644
 --- a/tests/host/codeplugTagTest.c
