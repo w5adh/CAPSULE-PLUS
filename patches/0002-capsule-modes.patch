@@ -18493,7 +18493,7 @@ index 0bd4e14..17b1389 100644
  #ifdef DLOG_NO_RTOS	// host tests
  #define LOCK()
 diff --git a/core/debuglink/dlog.h b/core/debuglink/dlog.h
-index b8bac20..7c118bd 100644
+index b8bac20..dff0939 100644
 --- a/core/debuglink/dlog.h
 +++ b/core/debuglink/dlog.h
 @@ -3,7 +3,7 @@
@@ -18505,9 +18505,12 @@ index b8bac20..7c118bd 100644
  // so firmware code may call it unconditionally.
  #ifndef DLOG_H
  #define DLOG_H
-@@ -15,7 +15,7 @@
+@@ -13,9 +13,9 @@
+ #include "config.h"
+ 
  #define DLOG_LINE_MAX	80	// characters per line, longer lines are cut
- #define DLOG_RING_BYTES	2048
+-#define DLOG_RING_BYTES	2048
++#define DLOG_RING_BYTES	1536
  
 -#if CONFIG_DEBUGLINK
 +#if CONFIG_DEBUGLINK && CONFIG_DIAG
