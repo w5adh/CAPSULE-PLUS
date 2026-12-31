@@ -11,3 +11,5 @@
 CONFIG_LANG_ES := n
 CONFIG_LANG_DEFAULT_ES := n
 CONFIG_LANG_ONLY_ES := y
+# Capsule+: the Spanish image has no flash left for AES voice
+CONFIG_AIR_AES := n
