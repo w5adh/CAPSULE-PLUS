@@ -87874,7 +87874,7 @@ index 326a4fb..74dc20b 100644
  
  #endif
 diff --git a/platform/stm32f4/hrc/dmr_glue.c b/platform/stm32f4/hrc/dmr_glue.c
-index 95effc0..1f9dc44 100644
+index 95effc0..a4b46bc 100644
 --- a/platform/stm32f4/hrc/dmr_glue.c
 +++ b/platform/stm32f4/hrc/dmr_glue.c
 @@ -892,7 +892,12 @@ static void air_event(const air_event_t *ev, void *ctx)
@@ -87898,6 +87898,32 @@ index 95effc0..1f9dc44 100644
  	air_cb = NULL;
  	if (was_tx) {
  		air_tx_done();
+@@ -1014,6 +1020,11 @@ static uint32_t air_now_us(void)
+ 	return now_us(NULL);
+ }
+ 
++uint32_t hrc_glue_air_now_us(void)
++{
++	return air_now_us();
++}
++
+ // Only a session that receives through the FM copy costs the MCU a modem; the chip's correlator does the others'
+ static bool air_rx_load(uint32_t *work_us, uint32_t *span_us)
+ {
+diff --git a/platform/stm32f4/hrc/dmr_glue.h b/platform/stm32f4/hrc/dmr_glue.h
+index 79a41e5..f7668fa 100644
+--- a/platform/stm32f4/hrc/dmr_glue.h
++++ b/platform/stm32f4/hrc/dmr_glue.h
+@@ -98,6 +98,9 @@ extern const hal_dmr_modem_t stm32_hrc_dmr;
+ // engine and takes the three interrupt lines and this task; close starts the engine again. The HR_C6000 and the
+ // HR_C5000 (the chip description gives what differs)
+ extern const hal_air_t stm32_hrc_air;
++// The air interface's clock, for a board's own receive tap (boards/md380/disc_md380.c)
++uint32_t hrc_glue_air_now_us(void);
++
+ // The FM copy as a receive tap (hal_baseband.h): a board with air_tap points board.baseband at it
+ extern const hal_baseband_t stm32_hrc_baseband;
+ #endif
 diff --git a/tests/host/Makefile b/tests/host/Makefile
 index 620197b..a2bc68f 100644
 --- a/tests/host/Makefile
