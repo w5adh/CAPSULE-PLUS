@@ -2490,7 +2490,7 @@ index 66c4565..18796a3 100644
  	.ref_trim = ref_trim,
  #endif
 diff --git a/boards/md380/board.c b/boards/md380/board.c
-index c3c52a7..535a509 100644
+index c3c52a7..d16c98a 100644
 --- a/boards/md380/board.c
 +++ b/boards/md380/board.c
 @@ -95,8 +95,8 @@ static const hal_cps_t cps = {
@@ -2504,18 +2504,47 @@ index c3c52a7..535a509 100644
  	.caps = CAP_KEYPAD | CAP_ENCODER | (CONFIG_GPS ? CAP_GPS : 0) | (CONFIG_DMR ? CAP_DMR : 0),
  	.bands = bands,
  	.band_count = sizeof(bands) / sizeof(bands[0]),
+@@ -125,6 +125,8 @@ const board_t board = {
+ 	// No board.baseband: no FM receive RAM is known on this chip, and the discriminator audio on PC3 isn't known to
+ 	// reach the low frequencies a 4-level mode needs
+ 	.air = &stm32_hrc_air,
++	// receive is the soft modem's, on the discriminator the MCU reads (disc_md380.c)
++	.baseband = &md380_baseband,
+ #endif
+ 	.audio = &md380_audio,
+ 	.vocoder = &stm32_vocoder,
 diff --git a/boards/md380/board.mk b/boards/md380/board.mk
-index 9c4d385..8c0691f 100644
+index 9c4d385..2b7d648 100644
 --- a/boards/md380/board.mk
 +++ b/boards/md380/board.mk
-@@ -18,3 +18,5 @@ BOARD_DIRS := boards/md380 platform/stm32f4/hrc platform/stm32f4/spi_flash platf
+@@ -18,3 +18,9 @@ BOARD_DIRS := boards/md380 platform/stm32f4/hrc platform/stm32f4/spi_flash platf
  # The 160x128 panel in 16 colors (display_md380.c): the 4 bpp frame buffer is 10240 B and 128 rows, not the 40 KB / 160 row
  # RGB565 default. A screen has at most 16 colors (core/ui/gfx.h); with CONFIG_FONT_AA the edge grays compete for them
  MCU_DEFS   += -DGFX_INDEXED=1 -DGFX_FB_BYTES=10240u -DGFX_MAX_ROWS=128u
 +# Capsule+: the TCP connections in main RAM; the CCM holds the task stacks and the radio core
 +MCU_DEFS   += '-DTCP_CONNS_SECTION='
++# In words: with P25 the start-up chain goes through a trunked channel's lists
++MCU_DEFS   += -DSTART_TASK_STACK=664
++# P25 and NXDN receive: the soft modem on the discriminator the MCU samples (disc_md380.c)
++MCU_DEFS   += -DHRC_OWN_TAP=1
+diff --git a/boards/md380/board.toml b/boards/md380/board.toml
+index 47830b4..be6197f 100644
+--- a/boards/md380/board.toml
++++ b/boards/md380/board.toml
+@@ -29,8 +29,9 @@ clock = { rtc = "unknown", note = "STM32 RTC; the 32.768 kHz crystal is assumed
+ [status]
+ level = "supported"
+ summary = """\
+-FM with CTCSS both ways, DMR voice and SMS in simplex and through a repeater or hotspot on either slot, and codeplug \
+-and ID database programming work on a UHF radio. Open: DCS, the tone deviation and the untested VHF image."""
++FM with CTCSS both ways, DMR voice and SMS in simplex and through a repeater or hotspot on either slot, P25 \
++(conventional and trunked), NXDN and YSF voice, and codeplug and ID database programming work on a UHF radio. Open: DCS, \
++the tone deviation and the untested VHF image."""
+ release = "stable"
+ 
+ # One band per radio, a build choice (board.mk BAND). The first value is the default build; ci and the release
 diff --git a/boards/md380/config.mk b/boards/md380/config.mk
-index 6b3ee3e..7df9ffd 100644
+index 6b3ee3e..da8adbf 100644
 --- a/boards/md380/config.mk
 +++ b/boards/md380/config.mk
 @@ -22,6 +22,14 @@ CONFIG_NET_APRSIS ?= n
@@ -2533,16 +2562,309 @@ index 6b3ee3e..7df9ffd 100644
  # The FM TX tones (roger beep, 1750 Hz burst), DTMF and APRS AFSK need a TX tone path through the HR_C5000 or the PC7 PWM:
  # not written
  CONFIG_FM_TX_TONES ?= n
-@@ -79,3 +87,9 @@ BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
- BOARD_NOT_WRITTEN += P25	# receive isn't written (hardware-md380.md 4.11)
- BOARD_NOT_WRITTEN += P25_TRUNK	# needs P25
- BOARD_NOT_WRITTEN += NXDN	# receive isn't written (hardware-md380.md 4.11)
+@@ -73,9 +81,9 @@ BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and
+ # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
+ BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
+ BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
+-# P25 and NXDN transmit on the HR_C5000's physical layer mode (board.air, hardware-md380.md 4.11), but receive isn't
+-# written: the chip gives no physical layer records, and NXDN's receive needs a flat discriminator copy, which this
+-# radio isn't known to give the MCU (same section). Off until receive works
+-BOARD_NOT_WRITTEN += P25	# receive isn't written (hardware-md380.md 4.11)
+-BOARD_NOT_WRITTEN += P25_TRUNK	# needs P25
+-BOARD_NOT_WRITTEN += NXDN	# receive isn't written (hardware-md380.md 4.11)
 +# Capsule+: Capsule's other extras stay off, as before
 +CONFIG_AIR_AES ?= n
 +CONFIG_DMR_CRC_DIAG ?= n
 +CONFIG_SIG_TONES ?= n
 +CONFIG_TALKAROUND ?= n
 +CONFIG_GPS_UTM ?= n
+diff --git a/boards/md380/disc_fir_md380.h b/boards/md380/disc_fir_md380.h
+new file mode 100644
+index 0000000..95491a5
+--- /dev/null
++++ b/boards/md380/disc_fir_md380.h
+@@ -0,0 +1,21 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// The receive tap's filter (disc_md380.c): 64 taps for each of PC3 and PA2 at 24 kHz, oldest scan first, the two pins'
++// taps in turn; flat within 0.5 dB from 40 Hz to 3.6 kHz over the board's audio filters. 4 counts a Hz, nominal
++#define DISC_TAPS	64u
++#define DISC_SHIFT	10
++#define DISC_DELAY_US	1583u	// the antenna to the first sample, less that sample's own three scans
++
++static const int16_t disc_fir[2u * DISC_TAPS] __attribute__((aligned(4))) = {
++	-751, -14460, 1145, -3862, -187, 2528, 49, 6648, -812, 8675, -382, 7874,
++	167, 5392, 849, 3302, 515, 1987, -424, 547, -1227, -1059, -847, -2247,
++	462, -3144, 1492, -4138, 1002, -4862, -803, -4778, -2253, -3975, -1701, -2877,
++	770, -1817, 3009, -1001, 2696, -226, -506, 885, -4145, 1946, -5019, 2055,
++	-1829, 1406, 3323, 1195, 6687, 1616, 5746, 1707, 1420, 1342, -3005, 1235,
++	-4473, 997, -2697, -372, 189, -2064, 1584, -2152, 778, -663, -974, 536,
++	-1797, 719, -1093, 713, 281, 770, 960, 456, 510, 275, -424, 1165,
++	-846, 2697, -451, 3514, 249, 3161, 559, 2206, 264, 1190, -189, 330,
++	-363, -331, -75, -1039, 233, -1985, 374, -2987, 103, -4010, -46, -5353,
++	-217, -6631, 97, -6757, 6, -5601, 380, -4282, -261, -3093, 529, -1056,
++	-949, 2022, 1396, 5245, -1452, 9151, 720, 15542,
++};
+diff --git a/boards/md380/disc_md380.c b/boards/md380/disc_md380.c
+new file mode 100644
+index 0000000..bb53c7f
+--- /dev/null
++++ b/boards/md380/disc_md380.c
+@@ -0,0 +1,254 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// MD-380 receive tap (hal_baseband_t): the FM receiver's discriminator, read by the MCU on two pins
++// (docs/spec/hardware-md380.md 4.11). The audio filters split it: PC3 (2T/5T) carries about 300 Hz to 3 kHz, PA2
++// (QT_DQT_IN) what is below. One filter over both puts them together again, flat from a few Hz to 3.6 kHz, for the soft
++// modem: the HR_C5000 gives the MCU neither symbols nor samples of its own.
++//
++// TIM2 starts an ADC2 scan of the two pins 24000 times a second into a circular DMA buffer; each half-transfer
++// interrupt runs the filter at every third scan and leaves 8 kHz samples in a ring. The filters' supply is FM_SW, which
++// md380_disc_power holds on while the tap runs.
++#include "config.h"
++
++#if CONFIG_AIR
++#include <string.h>
++#include "FreeRTOS.h"
++#include "md380.h"
++#include "pins.h"
++#include "platform.h"
++#include "dsp/flatfill.h"
++#include "dsp/fxp.h"
++#include "hal_time.h"
++#include "hrc/dmr_glue.h"
++#include "disc_fir_md380.h"
++
++#define SCAN_HZ		24000u
++#define RATE_HZ		8000u
++#define DECIM		(SCAN_HZ / RATE_HZ)
++#define HALF_OUT	32u				// samples a half buffer: an interrupt every 4 ms
++#define HALF_SCANS	(HALF_OUT * DECIM)
++#define PINS		2u
++#define RING		512u				// 64 ms; a power of two
++#define HIST		(DISC_TAPS - 1u)		// scans the filter needs from before a half
++#define LOOK		24u				// scans held back, so a flattened peak ends before the filter sees it
++#define FILL_OVERLAP	(FLATFILL_MAX + 3u)
++#define IRQ_PRIORITY	7				// no RTOS calls in the handler
++#define MID		2048				// the pins idle near half the ADC's range
++#define DMA_FLAGS	(DMA_LISR_TCIF2 | DMA_LISR_HTIF2 | DMA_LISR_TEIF2 | DMA_LISR_DMEIF2 | DMA_LISR_FEIF2)
++#define TIM_HZ		72000000u			// APB1 timer clock (platform/stm32f4/clock.c)
++
++// PC3 first, then PA2, as the filter's taps lie
++static volatile uint16_t raw[2u * HALF_SCANS * PINS];
++// Aligned for the filter's word loads
++static int16_t line[(HIST + HALF_SCANS + LOOK) * PINS] __attribute__((aligned(4)));
++static int16_t ring[RING];
++// How far past the cut the pin would have gone, per run length: measured on known calls in every mode
++static const uint8_t pc3_height[FLATFILL_MAX - FLATFILL_MIN + 1] = {
++	36, 53, 68, 75, 85, 93, 87, 55, 47, 37, 25, 25, 25, 25, 25, 25, 25, 25,
++};
++// PC3 runs out of range on a long run of the outer symbols: at the ADC's own ends on one radio, up to 470 counts above
++// its zero on another. The limit keeps the filter's sum inside 32 bits
++static const flatfill_t pc3_flat = {
++	.lo = 900 - MID, .hi = 4080 - MID, .step = 20, .limit = 4000, .height = pc3_height,
++};
++static volatile uint32_t head;		// samples made since the start, by the interrupt
++static uint32_t tail;			// ... and read
++static uint32_t t_start;		// the time of sample 0 at the antenna, moved past the halves lost up to lost_seen
++static volatile uint32_t lost, lost_at;	// halves lost, and the first sample after the last of them, by the interrupt
++static uint32_t lost_seen;
++static bool running;
++
++void DMA2_Stream2_IRQHandler(void)
++{
++	uint32_t isr = DMA2->LISR & DMA_FLAGS;
++	DMA2->LIFCR = isr;	// what was read alone: a half that ends now interrupts again (the bits are LISR's)
++	if (!(isr & (DMA_LISR_HTIF2 | DMA_LISR_TCIF2))) {
++		return;
++	}
++	bool second = (isr & DMA_LISR_TCIF2) != 0;
++	if (second && (isr & DMA_LISR_HTIF2)) {
++		// A half late (nothing holds this interrupt off for two): only the one the DMA isn't in now is whole
++		second = DMA2_Stream2->NDTR > HALF_SCANS * PINS;
++		lost_at = head;
++		lost++;
++	}
++	const volatile uint16_t *p = &raw[second ? HALF_SCANS * PINS : 0u];
++	int16_t *in = &line[(HIST + LOOK) * PINS];
++	for (uint32_t i = 0; i < HALF_SCANS * PINS; i++) {
++		in[i] = (int16_t)(p[i] - MID);
++	}
++	(void)flatfill(line, PINS, HIST + LOOK - FILL_OVERLAP, HIST + LOOK + HALF_SCANS, &pc3_flat);
++	uint32_t h = head;
++	for (uint32_t o = 0; o < HALF_OUT; o++) {
++		int32_t y = fxp_dot16(disc_fir, &line[(o * DECIM + DECIM - 1u) * PINS], DISC_TAPS * PINS) >> DISC_SHIFT;
++#if RFOUNDRY_BAND_VHF
++		y = -y;	// the receiver mixes from above the signal here, from below at UHF: positive is above the carrier
++#endif
++		ring[h % RING] = fxp_sat16(y);
++		h++;
++	}
++	memmove(line, &line[HALF_SCANS * PINS], (HIST + LOOK) * PINS * sizeof(line[0]));
++	__atomic_thread_fence(__ATOMIC_RELEASE);	// the samples before the count that shows them
++	head = h;	// a reader more than the ring behind loses the oldest
++}
++
++// The timer, the ADC and its DMA from the start: at rx_start, and after an overrun stopped them
++static void scan_start(void)
++{
++	TIM2->CR1 = 0;
++	HAL_NVIC_DisableIRQ(DMA2_Stream2_IRQn);
++	DMA2_Stream2->CR = 0;
++	while (DMA2_Stream2->CR & DMA_SxCR_EN) {
++	}
++	DMA2->LIFCR = DMA_FLAGS;
++	DMA2_Stream2->PAR = (uint32_t)&ADC2->DR;
++	DMA_RAM_OK(raw);
++	DMA2_Stream2->M0AR = (uint32_t)raw;
++	DMA2_Stream2->NDTR = 2u * HALF_SCANS * PINS;
++	DMA2_Stream2->FCR = 0;	// direct mode
++	// Channel 1 (ADC2), peripheral to memory, 16-bit both sides, memory increment, circular, both interrupts
++	DMA2_Stream2->CR = DMA_SxCR_CHSEL_0 | DMA_SxCR_MSIZE_0 | DMA_SxCR_PSIZE_0 | DMA_SxCR_MINC | DMA_SxCR_CIRC |
++			   DMA_SxCR_HTIE | DMA_SxCR_TCIE;
++	memset(line, 0, sizeof line);
++	head = tail = 0;
++	lost = lost_at = lost_seen = 0;
++	HAL_NVIC_SetPriority(DMA2_Stream2_IRQn, IRQ_PRIORITY, 0);
++	HAL_NVIC_EnableIRQ(DMA2_Stream2_IRQn);
++	DMA2_Stream2->CR |= DMA_SxCR_EN;
++
++	ADC2->CR2 = 0;
++	ADC2->SR = 0;
++	ADC2->CR1 = ADC_CR1_SCAN;				// 12-bit
++	// 84 cycles each: a scan is 192 ADC cycles, 21 us of the 41.7 between two
++	ADC2->SMPR1 = 4u << ADC_SMPR1_SMP13_Pos;
++	ADC2->SMPR2 = 4u << ADC_SMPR2_SMP2_Pos;
++	ADC2->SQR1 = (PINS - 1u) << ADC_SQR1_L_Pos;
++	ADC2->SQR3 = (uint32_t)ADC_CH_DISC | (uint32_t)ADC_CH_QT << 5;
++	// Started by TIM2's TRGO (EXTSEL 6), rising edge
++	ADC2->CR2 = ADC_CR2_EXTEN_0 | (6u << ADC_CR2_EXTSEL_Pos) | ADC_CR2_DMA | ADC_CR2_DDS | ADC_CR2_ADON;
++	hal_delay_us(5);	// ADC stabilization time
++
++	TIM2->PSC = 0;
++	TIM2->ARR = TIM_HZ / SCAN_HZ - 1u;
++	TIM2->CNT = 0;
++	TIM2->CR2 = TIM_CR2_MMS_1;	// TRGO on update
++	TIM2->EGR = TIM_EGR_UG;
++	TIM2->SR = 0;
++	t_start = hrc_glue_air_now_us() - DISC_DELAY_US - LOOK * 1000000u / SCAN_HZ;
++	TIM2->CR1 = TIM_CR1_CEN;
++}
++
++// The registers are shared with other tasks' clocks (the GPS receiver's UART): read and written in one piece. TIM2 and
++// DMA2 stay on: ADC1's scan uses DMA2 too
++static void clocks(bool on)
++{
++	uint32_t primask = __get_PRIMASK();
++	__disable_irq();
++	if (on) {
++		RCC->APB2ENR |= RCC_APB2ENR_ADC2EN;
++		RCC->APB1ENR |= RCC_APB1ENR_TIM2EN;
++		RCC->AHB1ENR |= RCC_AHB1ENR_DMA2EN;
++	} else {
++		RCC->APB2ENR &= ~RCC_APB2ENR_ADC2EN;
++	}
++	(void)RCC->AHB1ENR;
++	__set_PRIMASK(primask);
++}
++
++static bool rx_start(void)
++{
++	if (running) {
++		return true;
++	}
++	if (!md380_disc_power(true)) {
++		return false;
++	}
++	stm32_pin_analog(PIN_PORT(PIN_DISC_AF), PIN_MASK(PIN_DISC_AF));
++	stm32_pin_analog(PIN_PORT(PIN_QT_IN), PIN_MASK(PIN_QT_IN));
++	clocks(true);
++	// The common prescaler (PCLK2 / 8) is the ADC1 scan's (power_md380.c), set at power-up
++	scan_start();
++	running = true;
++	return true;
++}
++
++static void rx_stop(void)
++{
++	if (!running) {
++		return;
++	}
++	TIM2->CR1 = 0;
++	HAL_NVIC_DisableIRQ(DMA2_Stream2_IRQn);
++	ADC2->CR2 = 0;
++	DMA2_Stream2->CR = 0;
++	while (DMA2_Stream2->CR & DMA_SxCR_EN) {
++	}
++	clocks(false);
++	running = false;
++	(void)md380_disc_power(false);
++}
++
++// Moves the reader past a hole, so the samples of one read are one stretch of time: past a lost half (what was unread
++// before it goes too), and past what the ring no longer holds. True when it moved
++static bool skip_hole(void)
++{
++	uint32_t l, at, h = head, from = tail;
++
++	do {
++		l = lost;
++		at = lost_at;
++	} while (l != lost);
++	bool moved = l != lost_seen;
++	if (moved) {
++		if ((int32_t)(at - tail) > 0) {
++			tail = at;
++		}
++		t_start += (l - lost_seen) * (HALF_OUT * (1000000u / RATE_HZ));
++		lost_seen = l;
++	}
++	if ((int32_t)(h - tail) > (int32_t)(RING - HALF_OUT)) {
++		tail = h - (RING - 2u * HALF_OUT);
++	}
++	return moved || tail != from;
++}
++
++static uint16_t rx_read(int16_t *buf, uint16_t max)
++{
++	if (!running) {
++		return 0;	// what was left at the stop is old
++	}
++	// An overrun stops the ADC's requests, a transfer error the stream, both until a new start
++	if ((ADC2->SR & ADC_SR_OVR) || !(DMA2_Stream2->CR & DMA_SxCR_EN)) {
++		scan_start();
++		return 0;
++	}
++	uint32_t h = head;	// before the check: a half lost after it is behind this read's end
++	__atomic_thread_fence(__ATOMIC_ACQUIRE);	// pairs with the interrupt's
++	if (skip_hole()) {
++		return 0;	// a hole since the caller asked for the time: the next rx_time_us and read are after it
++	}
++	uint32_t n = h - tail;
++	if (n > max) {
++		n = max;
++	}
++	for (uint32_t i = 0; i < n; i++) {
++		buf[i] = ring[(tail + i) % RING];
++	}
++	tail += n;
++	return (uint16_t)n;
++}
++
++static uint32_t rx_time_us(void)
++{
++	(void)skip_hole();
++	return t_start + tail * (1000000u / RATE_HZ);
++}
++
++// rx_lo_hz: the coupling capacitors' corners, about 5 Hz. The filter's level is nominal: the radio's own gain sets the
++// counts per kHz, so the soft modem tracks them
++const hal_baseband_t md380_baseband = {
++	.rx_rate_hz = RATE_HZ, .rx_channels = 1, .rx_lo_hz = 5, .rx_hi_hz = 3600, .rx_counts_per_khz = 0,
++	.rx_start = rx_start, .rx_read = rx_read, .rx_stop = rx_stop, .now_us = hrc_glue_air_now_us,
++	.rx_time_us = rx_time_us,
++};
++#endif
 diff --git a/boards/md380/freertos_board.h b/boards/md380/freertos_board.h
 new file mode 100644
 index 0000000..ac70a9f
@@ -2561,8 +2883,26 @@ index 0000000..ac70a9f
 +#define RADIO_TASK_STACK	784
 +#define configTOTAL_HEAP_SIZE	(28 * 1024 + 512)
 +#endif
+diff --git a/boards/md380/md380.h b/boards/md380/md380.h
+index 369234a..a47aa0a 100644
+--- a/boards/md380/md380.h
++++ b/boards/md380/md380.h
+@@ -40,6 +40,13 @@ enum { MD380_ADC_VOLUME, MD380_ADC_BATTERY, MD380_ADC_MIC, MD380_ADC_RSSI, MD380
+ 	MD380_ADC_COUNT };
+ uint16_t md380_adc_raw(uint8_t ch);
+ 
++#if CONFIG_AIR
++// The discriminator as the soft modem's receive tap (disc_md380.c). Its filters' supply (radio_md380.c): on only in
++// DMR, where the FM audio gate then stays shut; false in another mode
++extern const hal_baseband_t md380_baseband;
++bool md380_disc_power(bool on);
++#endif
++
+ // Sub-audio (subtone_md380.c, docs/spec/hardware-md380.md 6.4): software CTCSS / DCS decode from the ADC and PWM encode
+ #if CONFIG_SUBTONE
+ // Called from the ADC DMA interrupt (power_md380.c) with each raw QT_DQT_IN sample, at md380_adc_scan_rate_hz()
 diff --git a/boards/md380/pins.h b/boards/md380/pins.h
-index 1deb301..e8c6ad5 100644
+index 1deb301..2a9059d 100644
 --- a/boards/md380/pins.h
 +++ b/boards/md380/pins.h
 @@ -9,7 +9,7 @@
@@ -2574,6 +2914,25 @@ index 1deb301..e8c6ad5 100644
  #define PIN_BATTERY		GPIOA, GPIO_PIN_1	// ADC IN1
  #define PIN_QT_IN		GPIOA, GPIO_PIN_2	// ADC IN2, sub-audio tone input (stock decodes CTCSS / DCS from it)
  #define PIN_MIC_LEVEL		GPIOA, GPIO_PIN_3	// ADC IN3, VOX
+@@ -17,7 +17,6 @@
+ #define PIN_REF_DAC		GPIOA, GPIO_PIN_5	// DAC_OUT2: reference oscillator bias (MOD2_BIAS)
+ #define PIN_RSSI		GPIOB, GPIO_PIN_0	// ADC IN8, GT3136 RSSI
+ #define PIN_BUSY		GPIOB, GPIO_PIN_1	// ADC IN9, GT3136 noise squelch level
+-#define PIN_AF_ADC		GPIOC, GPIO_PIN_3	// ADC IN13, FM discriminator audio (unused)
+ #define ADC_CH_VOLUME		0
+ #define ADC_CH_BATTERY		1
+ #define ADC_CH_QT		2
+@@ -29,7 +28,9 @@
+ #define PIN_VCO_SEL		GPIOA, GPIO_PIN_9	// VCOVCC_SW: RX or TX VCO supply
+ #define PIN_DMR_SW		GPIOA, GPIO_PIN_10	// high: receiver IF and audio to the HR_C5000 (low while transmitting)
+ #define PIN_WIDE		GPIOA, GPIO_PIN_13	// W/N_SW, IF bandwidth; SWDIO: driving it needs connect-under-reset
+-#define PIN_FM_SW		GPIOB, GPIO_PIN_2	// FM receive path select (polarity ?)
++#define PIN_FM_SW		GPIOB, GPIO_PIN_2	// FM receive path select: supplies the discriminator's audio filters
++#define PIN_DISC_AF		GPIOC, GPIO_PIN_3	// 2T/5T: the discriminator's voice band (disc_md380.c)
++#define ADC_CH_DISC		13u
+ #define PIN_APC_EN		GPIOC, GPIO_PIN_4	// RF_APC_SW: PA power control loop on
+ #define PIN_TX_5V		GPIOC, GPIO_PIN_5	// 5TC: transmitter supply
+ #define PIN_RX_5V		GPIOC, GPIO_PIN_9	// 5RC: receiver supply
 diff --git a/boards/md380/power_md380.c b/boards/md380/power_md380.c
 index 969a464..ba8edc1 100644
 --- a/boards/md380/power_md380.c
@@ -2626,6 +2985,438 @@ index 969a464..ba8edc1 100644
  }
  
  // The volume knob switch breaks the battery sense line while the latch holds the supply (hardware-md380.md 10.1):
+diff --git a/boards/md380/radio_md380.c b/boards/md380/radio_md380.c
+index 6c508d7..e86a47c 100644
+--- a/boards/md380/radio_md380.c
++++ b/boards/md380/radio_md380.c
+@@ -440,12 +440,20 @@ static const band_t *find_band(uint32_t hz)
+ 	return NULL;
+ }
+ 
++static volatile bool disc_on;	// the discriminator's filters stay supplied in DMR (md380_disc_power)
++
+ // Receiver on for the current mode: supply, IF to the HR_C5000, FM or DMR audio path
++static volatile bool rx_path_on;	// ... and only while the receiver runs
++
+ static void rx_path(bool on)
+ {
+ 	PIN_WRITE(PIN_RX_5V, on);
+ 	PIN_WRITE(PIN_DMR_SW, on);			// high: receiver IF and audio to the HR_C5000
+-	PIN_WRITE(PIN_FM_SW, on && r.mode == RADIO_MODE_FM);	// polarity ?
++	uint32_t primask = __get_PRIMASK();
++	__disable_irq();	// the flags and the pin together: the tap starts in another task
++	rx_path_on = on;
++	PIN_WRITE(PIN_FM_SW, on && (r.mode == RADIO_MODE_FM || disc_on));
++	__set_PRIMASK(primask);
+ }
+ 
+ // --- DMR per-burst RF switching: modem ISR context ---
+@@ -593,6 +601,10 @@ static const stm32_hrc_dmr_board_t dmr_board = {
+ 	.rf_switch = md380_rf_dmr_switch,
+ 	.rf_counters = rf_dmr_counters,
+ 	.tx_prepare = rf_dmr_prepare,
++#if CONFIG_AIR
++	.air_tap = true,			// md380_baseband (disc_md380.c)
++	.air_verified = !RFOUNDRY_BAND_VHF,	// the base firmware checked P25 and NXDN on air at UHF only
++#endif
+ 	.tx_wait_lock = rf_dmr_wait_lock,
+ 	.tx_done = rf_dmr_tx_done,
+ 	.tx_end = dmr_tx_end,
+@@ -637,7 +649,7 @@ static void speaker_apply(void)
+ 		xSemaphoreTake(speaker_lock, portMAX_DELAY);
+ 	}
+ 	bool pcm = pcm_wanted;
+-	bool fm = audio_wanted && !pcm;
++	bool fm = audio_wanted && !pcm && !disc_on;	// the tap's signal never reaches the speaker
+ 	if (fm || pcm) {
+ 		PIN_WRITE(PIN_FM_MUTE, fm);
+ 		PIN_WRITE(PIN_AMP_EN, true);
+@@ -652,6 +664,30 @@ static void speaker_apply(void)
+ 	}
+ }
+ 
++#if CONFIG_AIR
++bool md380_disc_power(bool on)
++{
++	if (on && r.mode != RADIO_MODE_DMR) {
++		return false;
++	}
++	disc_on = on;
++	speaker_apply();
++	uint32_t primask = __get_PRIMASK();
++	__disable_irq();
++	bool left = on && r.mode != RADIO_MODE_DMR;	// the radio task left DMR since the check above
++	if (left) {
++		disc_on = false;
++	} else if (r.mode == RADIO_MODE_DMR) {
++		PIN_WRITE(PIN_FM_SW, on && rx_path_on);	// off: rx_path raises it
++	}
++	__set_PRIMASK(primask);
++	if (left) {
++		speaker_apply();	// FM's audio back
++	}
++	return !left;
++}
++#endif
++
+ #ifdef MD380_I2S_PROBE
+ // Bench knob (docs/testing/md380-bringup.md): edges on the I2S clock (PC10) and word select (PA15), read from the input
+ // registers while the pins stay on I2S, 20000 samples once a second, logged with the audio block count and the mode
+diff --git a/boards/md380/tests/disc_stub/FreeRTOS.h b/boards/md380/tests/disc_stub/FreeRTOS.h
+new file mode 100644
+index 0000000..d5ae695
+--- /dev/null
++++ b/boards/md380/tests/disc_stub/FreeRTOS.h
+@@ -0,0 +1,9 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Host stand-in for FreeRTOS.h, for md380DiscTest only: disc_md380.c only checks its buffer
++#ifndef DISC_STUB_FREERTOS_H
++#define DISC_STUB_FREERTOS_H
++
++#define configASSERT(x)	((void)0)	// the DMA buffer is not at the MCU's addresses here
++
++#endif
+diff --git a/boards/md380/tests/disc_stub/hrc/dmr_glue.h b/boards/md380/tests/disc_stub/hrc/dmr_glue.h
+new file mode 100644
+index 0000000..5aacd98
+--- /dev/null
++++ b/boards/md380/tests/disc_stub/hrc/dmr_glue.h
+@@ -0,0 +1,11 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Host stand-in for hrc/dmr_glue.h, for md380DiscTest only: the sample clock
++#ifndef DISC_STUB_DMR_GLUE_H
++#define DISC_STUB_DMR_GLUE_H
++
++#include <stdint.h>
++
++uint32_t hrc_glue_air_now_us(void);
++
++#endif
+diff --git a/boards/md380/tests/disc_stub/platform.h b/boards/md380/tests/disc_stub/platform.h
+new file mode 100644
+index 0000000..326661a
+--- /dev/null
++++ b/boards/md380/tests/disc_stub/platform.h
+@@ -0,0 +1,76 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Host stand-in for platform.h, for md380DiscTest only: the timer, ADC and DMA registers disc_md380.c uses, as memory
++#ifndef DISC_STUB_PLATFORM_H
++#define DISC_STUB_PLATFORM_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++typedef struct { volatile uint32_t CR, NDTR, PAR, M0AR, FCR; } DMA_Stream_TypeDef;
++typedef struct { volatile uint32_t LISR, LIFCR; } DMA_TypeDef;
++typedef struct { volatile uint32_t SR, CR1, CR2, SMPR1, SMPR2, SQR1, SQR3, DR; } ADC_TypeDef;
++typedef struct { volatile uint32_t CR1, CR2, PSC, ARR, CNT, EGR, SR; } TIM_TypeDef;
++typedef struct { volatile uint32_t APB1ENR, APB2ENR, AHB1ENR; } RCC_TypeDef;
++
++extern DMA_TypeDef fake_dma2;
++extern DMA_Stream_TypeDef fake_stream2;
++extern ADC_TypeDef fake_adc2;
++extern TIM_TypeDef fake_tim2;
++extern RCC_TypeDef fake_rcc;
++#define DMA2		(&fake_dma2)
++#define DMA2_Stream2	(&fake_stream2)
++#define ADC2		(&fake_adc2)
++#define TIM2		(&fake_tim2)
++#define RCC		(&fake_rcc)
++
++// The bits as the reference manual numbers them (RM0090: DMA, ADC, TIM2 to TIM5, RCC)
++#define DMA_LISR_FEIF2		(1u << 16)
++#define DMA_LISR_DMEIF2		(1u << 18)
++#define DMA_LISR_TEIF2		(1u << 19)
++#define DMA_LISR_HTIF2		(1u << 20)
++#define DMA_LISR_TCIF2		(1u << 21)
++#define DMA_SxCR_EN		(1u << 0)
++#define DMA_SxCR_HTIE		(1u << 3)
++#define DMA_SxCR_TCIE		(1u << 4)
++#define DMA_SxCR_CIRC		(1u << 8)
++#define DMA_SxCR_MINC		(1u << 10)
++#define DMA_SxCR_PSIZE_0	(1u << 11)
++#define DMA_SxCR_MSIZE_0	(1u << 13)
++#define DMA_SxCR_CHSEL_0	(1u << 25)
++#define ADC_SR_OVR		(1u << 5)
++#define ADC_CR1_SCAN		(1u << 8)
++#define ADC_CR2_ADON		(1u << 0)
++#define ADC_CR2_DMA		(1u << 8)
++#define ADC_CR2_DDS		(1u << 9)
++#define ADC_CR2_EXTSEL_Pos	24
++#define ADC_CR2_EXTEN_0		(1u << 28)
++#define ADC_SMPR1_SMP13_Pos	9
++#define ADC_SMPR2_SMP2_Pos	6
++#define ADC_SQR1_L_Pos		20
++#define TIM_CR1_CEN		(1u << 0)
++#define TIM_CR2_MMS_1		(1u << 5)
++#define TIM_EGR_UG		(1u << 0)
++#define RCC_APB1ENR_TIM2EN	(1u << 0)
++#define RCC_APB2ENR_ADC2EN	(1u << 9)
++#define RCC_AHB1ENR_DMA2EN	(1u << 22)
++
++enum { DMA2_Stream2_IRQn = 58 };
++static inline void HAL_NVIC_EnableIRQ(int n) { (void)n; }
++static inline void HAL_NVIC_DisableIRQ(int n) { (void)n; }
++static inline void HAL_NVIC_SetPriority(int n, uint32_t p, uint32_t s) { (void)n; (void)p; (void)s; }
++
++extern uint32_t fake_primask, fake_mask_count;	// interrupts off, and how often they were turned off
++static inline uint32_t __get_PRIMASK(void) { return fake_primask; }
++static inline void __set_PRIMASK(uint32_t m) { fake_primask = m; }
++static inline void __disable_irq(void) { fake_primask = 1; fake_mask_count++; }
++
++typedef int GPIO_TypeDef;
++extern GPIO_TypeDef fake_port[3];
++#define GPIOA			(&fake_port[0])
++#define GPIOC			(&fake_port[2])
++#define GPIO_PIN_2		(1u << 2)
++#define GPIO_PIN_3		(1u << 3)
++static inline void stm32_pin_analog(GPIO_TypeDef *p, uint32_t pins) { (void)p; (void)pins; }
++
++#endif
+diff --git a/boards/md380/tests/host.mk b/boards/md380/tests/host.mk
+index 434d8ab..449c128 100644
+--- a/boards/md380/tests/host.mk
++++ b/boards/md380/tests/host.mk
+@@ -27,3 +27,18 @@ run-boards:: md380RfbusTest md380PanelTest md380CalTest
+ 	./md380RfbusTest
+ 	./md380PanelTest
+ 	./md380CalTest
++	./md380BacklightTest
++
++# The receive tap's interrupt and reader on stand-in registers (disc_md380.c), for each band. The register writes take
++# 32-bit addresses, cut short here
++MD380DISC := $(HERE)md380DiscTest.c $(HERE)../disc_md380.c $(HERE)../disc_fir_md380.h $(CORE)/dsp/flatfill.h \
++	$(wildcard $(HERE)disc_stub/*.h $(HERE)disc_stub/hrc/*.h)
++TESTS   += md380DiscTest md380DiscTestVhf
++md380DiscTest: $(MD380DISC)
++	$(CC) $(CFLAGS) -I$(dir $<)disc_stub -I$(ROOT)/hal -I$(ROOT)/platform/stm32f4 -Wshadow -Wno-pointer-to-int-cast -DCONFIG_P25=1 -DRFOUNDRY_BAND_VHF=0 -o $@ $<
++md380DiscTestVhf: $(MD380DISC)
++	$(CC) $(CFLAGS) -I$(dir $<)disc_stub -I$(ROOT)/hal -I$(ROOT)/platform/stm32f4 -Wshadow -Wno-pointer-to-int-cast -DCONFIG_P25=1 -DRFOUNDRY_BAND_VHF=1 -o $@ $<
++
++run-boards:: md380DiscTest md380DiscTestVhf
++	./md380DiscTest
++	./md380DiscTestVhf
+diff --git a/boards/md380/tests/md380DiscTest.c b/boards/md380/tests/md380DiscTest.c
+new file mode 100644
+index 0000000..6949139
+--- /dev/null
++++ b/boards/md380/tests/md380DiscTest.c
+@@ -0,0 +1,212 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// The MD-380's receive tap (disc_md380.c): its interrupt and reader run on stand-in registers. Every sample keeps its
++// time through a lost half, a full ring and a restart, and the signal's sign follows the band's mixer
++#include <stdio.h>
++#include <string.h>
++#include "../disc_md380.c"
++
++static int failures, checks;
++
++#define CHECK(cond) do { checks++; if (!(cond)) { printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); failures++; } } while (0)
++
++DMA_TypeDef fake_dma2;
++DMA_Stream_TypeDef fake_stream2;
++ADC_TypeDef fake_adc2;
++TIM_TypeDef fake_tim2;
++RCC_TypeDef fake_rcc;
++uint32_t fake_primask, fake_mask_count;
++GPIO_TypeDef fake_port[3];
++
++#define HALF_US		4000u
++#define STEP_US		125u
++
++static uint32_t clock_us;
++static bool powered, refuse;
++
++uint32_t hrc_glue_air_now_us(void) { return clock_us; }
++void hal_delay_us(uint32_t us) { (void)us; }
++bool md380_disc_power(bool on)
++{
++	powered = on && !refuse;
++	return !refuse;
++}
++
++// The interrupt with these halves finished, the DMA now in the first half or the second
++static void irq(uint32_t flags, bool dma_in_second)
++{
++	fake_dma2.LISR = flags | 1u << 5;	// another stream's flag is not ours to clear
++	fake_dma2.LIFCR = 0;
++	fake_stream2.NDTR = dma_in_second ? HALF_SCANS * PINS : 2u * HALF_SCANS * PINS;
++	DMA2_Stream2_IRQHandler();
++	CHECK(fake_dma2.LIFCR == flags);	// only what was read: a half that ends meanwhile still interrupts
++}
++
++static bool next_second;
++static void half(void)
++{
++	irq(next_second ? DMA_LISR_TCIF2 : DMA_LISR_HTIF2, !next_second);
++	next_second = !next_second;
++}
++
++// Both flags at once: the older half is gone, the younger one is taken
++static void late_half(void)
++{
++	irq(DMA_LISR_TCIF2 | DMA_LISR_HTIF2, next_second);
++}
++
++static void fill(int pc3, int pa2)
++{
++	for (uint32_t i = 0; i < 2u * HALF_SCANS; i++) {
++		raw[i * PINS] = (uint16_t)(MID + pc3);
++		raw[i * PINS + 1u] = (uint16_t)(MID + pa2);
++	}
++}
++
++static uint32_t start(void)
++{
++	rx_stop();
++	fill(0, 0);
++	next_second = false;
++	CHECK(rx_start() && powered);
++	return rx_time_us();
++}
++
++static int16_t buf[RING];
++
++// The clock enables share registers with other tasks' clocks: written with interrupts off, those bits kept
++static void test_clocks(void)
++{
++	rx_stop();
++	fake_rcc.APB1ENR = 1u << 18;
++	fake_rcc.APB2ENR = 1u << 8;
++	uint32_t n = fake_mask_count;
++	(void)start();
++	CHECK(fake_mask_count == n + 1 && fake_primask == 0);
++	CHECK(fake_rcc.APB1ENR == (1u << 18 | RCC_APB1ENR_TIM2EN) && fake_rcc.APB2ENR == (1u << 8 | RCC_APB2ENR_ADC2EN));
++	rx_stop();
++	CHECK(fake_mask_count == n + 2 && fake_primask == 0 && fake_rcc.APB2ENR == 1u << 8);
++}
++
++static void test_order(void)
++{
++	uint32_t t0 = start();
++
++	CHECK(rx_read(buf, RING) == 0);
++	half();
++	half();
++	CHECK(rx_time_us() == t0 && rx_read(buf, 40) == 40);
++	CHECK(rx_time_us() == t0 + 40 * STEP_US && rx_read(buf, RING) == 24);
++	CHECK(rx_time_us() == t0 + 2 * HALF_US && rx_read(buf, RING) == 0);
++	irq(DMA_LISR_TEIF2, false);		// no half finished: nothing made
++	CHECK(rx_read(buf, RING) == 0);
++}
++
++static void test_lost_half(void)
++{
++	uint32_t t0 = start();
++
++	half();
++	CHECK(rx_read(buf, 8) == 8);
++	late_half();		// the second half lost, the first one after it whole
++	// What was left before the hole goes with it, and the time is the first sample's after it
++	CHECK(rx_time_us() == t0 + 2 * HALF_US);
++	CHECK(rx_read(buf, RING) == HALF_OUT && rx_time_us() == t0 + 3 * HALF_US);
++	next_second = true;
++	half();
++	CHECK(rx_time_us() == t0 + 3 * HALF_US);
++	next_second = false;
++	late_half();		// between the time and the read: nothing under a stale time
++	CHECK(rx_read(buf, RING) == 0);
++	CHECK(rx_time_us() == t0 + 5 * HALF_US && rx_read(buf, RING) == HALF_OUT);
++	late_half();		// two holes before the reader comes
++	late_half();
++	CHECK(rx_time_us() == t0 + 9 * HALF_US && rx_read(buf, RING) == HALF_OUT);
++	CHECK(rx_time_us() == t0 + 10 * HALF_US);
++}
++
++// Which half a late interrupt takes: the one the DMA isn't in, whichever that is
++static void test_late_half_choice(void)
++{
++	for (int in_second = 0; in_second <= 1; in_second++) {
++		(void)start();
++		for (uint32_t i = 0; i < 2u * HALF_SCANS; i++) {
++			raw[i * PINS + 1u] = (uint16_t)(MID + (i < HALF_SCANS ? 200 : -200));
++		}
++		irq(DMA_LISR_TCIF2 | DMA_LISR_HTIF2, in_second != 0);
++		(void)rx_time_us();
++		CHECK(rx_read(buf, RING) == HALF_OUT);
++		int up = in_second ? 1 : -1;	// the first half is the high one
++		CHECK((RFOUNDRY_BAND_VHF ? -up : up) * buf[HALF_OUT - 1u] > 100);
++	}
++}
++
++static void test_slow_reader(void)
++{
++	uint32_t t0 = start();
++
++	for (int i = 0; i < 40; i++) {
++		half();
++	}
++	uint32_t t = rx_time_us();
++	uint16_t n = rx_read(buf, RING);
++	CHECK(n > 0 && n <= RING && t == t0 + 40 * HALF_US - n * STEP_US);
++	CHECK(rx_time_us() == t0 + 40 * HALF_US);
++}
++
++static void test_restart(void)
++{
++	(void)start();
++	half();
++	late_half();
++	clock_us += 1000000;
++	fake_adc2.SR = ADC_SR_OVR;
++	CHECK(rx_read(buf, RING) == 0 && fake_adc2.SR == 0);
++	next_second = false;
++	uint32_t t0 = rx_time_us();
++	CHECK(t0 == clock_us - DISC_DELAY_US - LOOK * 1000000u / SCAN_HZ);
++	half();
++	CHECK(rx_time_us() == t0 && rx_read(buf, RING) == HALF_OUT);
++	fake_stream2.CR &= ~DMA_SxCR_EN;	// a transfer error stops the stream alone
++	clock_us += 1000000;
++	CHECK(rx_read(buf, RING) == 0 && (fake_stream2.CR & DMA_SxCR_EN));
++	CHECK(rx_time_us() == t0 + 1000000);
++	next_second = false;
++	half();
++	rx_stop();
++	CHECK(rx_read(buf, RING) == 0);		// what was left at the stop
++	CHECK(!powered && !(fake_stream2.CR & DMA_SxCR_EN));
++	refuse = true;
++	CHECK(!rx_start());
++	refuse = false;
++}
++
++// A carrier off to one side holds the low pin off its middle: at UHF up is above the carrier, at VHF the mixer is on
++// the other side of the signal
++static void test_sign(void)
++{
++	for (int dir = -1; dir <= 1; dir += 2) {
++		(void)start();
++		fill(0, dir * 200);
++		for (int i = 0; i < 4; i++) {
++			half();
++		}
++		uint16_t n = rx_read(buf, RING);
++		CHECK(n == 4 * HALF_OUT);
++		CHECK((RFOUNDRY_BAND_VHF ? -dir : dir) * buf[n - 1] > 100);
++	}
++}
++
++int main(void)
++{
++	clock_us = 50000;
++	test_clocks();
++	test_order();
++	test_lost_half();
++	test_late_half_choice();
++	test_slow_reader();
++	test_restart();
++	test_sign();
++	printf("md380DiscTest: %d checks, %d failures\n", checks, failures);
++	return failures != 0;
++}
 diff --git a/boards/mduv380/board.mk b/boards/mduv380/board.mk
 index 4daeec5..5d36210 100644
 --- a/boards/mduv380/board.mk
@@ -21699,6 +22490,100 @@ index 60873d1..b14ee8b 100644
  } t3_plan_t;
  
  typedef struct {
+diff --git a/core/dsp/flatfill.h b/core/dsp/flatfill.h
+new file mode 100644
+index 0000000..bd9df2b
+--- /dev/null
++++ b/core/dsp/flatfill.h
+@@ -0,0 +1,88 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Peaks an amplifier or a converter flattened, put back: a run of samples that stand still past a level is replaced by
++// a cubic through the samples beside it with their slopes. For an oversampled signal, where a real peak is round: one
++// taken for a flat run comes out nearly as it was. No RTOS or board call.
++#ifndef RFOUNDRY_FLATFILL_H
++#define RFOUNDRY_FLATFILL_H
++
++#include <stdint.h>
++
++#define FLATFILL_MIN	3	// samples in a run at least
++#define FLATFILL_MAX	20	// and at most: a longer one stays as it is
++
++typedef struct {
++	int16_t lo, hi;		// flat below lo or above hi only
++	int16_t step;		// between neighbors in a flat run, at most
++	int16_t limit;		// what a filled sample reaches at most, either sign
++	// How far past the flat level the cubic's height goes, in 64ths, for runs of FLATFILL_MIN samples up to FLATFILL_MAX:
++	// a run longer than one peak of the signal is two peaks side by side, lower than the cubic. NULL: as it is
++	const uint8_t *height;
++} flatfill_t;
++
++// Channel 0 of x (stride: samples from one to the next), from index from to n. x[from - 2] and x[from - 1] exist
++// (from under 2 is taken as 2). A run that has not ended two samples before n is left for the next call: overlap the
++// calls by FLATFILL_MAX + 3 samples. A run already going at from is then a longer one, or one the last call filled, and
++// stays as it is.
++// Returns the runs filled
++static inline unsigned flatfill(int16_t *x, unsigned stride, unsigned from, unsigned n, const flatfill_t *c)
++{
++#define FF_X(i)	x[(i) * stride]
++	unsigned filled = 0;
++
++	if (from < 2) {
++		from = 2;	// the cubic's slope takes two samples before a run
++	}
++
++	while (from < n && (FF_X(from) < c->lo || FF_X(from) > c->hi) && (FF_X(from - 1) < c->lo || FF_X(from - 1) > c->hi)
++	       && FF_X(from) - FF_X(from - 1) <= c->step && FF_X(from - 1) - FF_X(from) <= c->step) {
++		from++;
++	}
++	for (unsigned i = from; i + FLATFILL_MIN + 1 < n; i++) {
++		int32_t v = FF_X(i);
++
++		if (v >= c->lo && v <= c->hi) {
++			continue;
++		}
++		unsigned j = i + 1;
++		while (j < n) {
++			int32_t w = FF_X(j), d = w - FF_X(j - 1);
++
++			if (d > c->step || d < -c->step || (w >= c->lo && w <= c->hi)) {
++				break;
++			}
++			j++;
++		}
++		// i .. j - 1 stand still
++		if (j + 1 >= n) {
++			break;
++		}
++		int32_t len = (int32_t)(j - i);
++
++		if (len >= FLATFILL_MIN && len <= FLATFILL_MAX) {
++			int32_t a = FF_X(i - 1), b = FF_X(j), sa = a - FF_X(i - 2), sb = FF_X(j + 1) - b, l = len + 1,
++				l2 = l * l, l3 = l2 * l;
++
++			for (int32_t k = 1; k < l; k++) {
++				int32_t k2 = k * k, k3 = k2 * k, flat = FF_X(i + (unsigned)k - 1);
++				int32_t up = 3 * k2 * l - 2 * k3;
++				int32_t y = ((l3 - up) * a + up * b) / l3 +
++					    ((k3 - 2 * k2 * l + k * l2) * sa + (k3 - k2 * l) * sb) / l2;
++
++				if (v < c->lo ? y > flat : y < flat) {
++					y = flat;	// a peak is past where it was cut, never short of it
++				}
++				if (c->height) {
++					y = flat + (y - flat) * c->height[len - FLATFILL_MIN] / 64;
++				}
++				FF_X(i + (unsigned)k - 1) = (int16_t)(y > c->limit ? c->limit : y < -c->limit ? -c->limit : y);
++			}
++			filled++;
++		}
++		i = j - 1;
++	}
++	return filled;
++#undef FF_X
++}
++
++#endif
 diff --git a/core/dsp/fxp.h b/core/dsp/fxp.h
 index ba26a35..9490efc 100644
 --- a/core/dsp/fxp.h
@@ -85111,6 +85996,195 @@ index b1edcf8..aa40db2 100644
  void hrc7000_dmr_set_cc_filter(hrc7000_dmr_t *e, int8_t cc);
  bool hrc7000_dmr_is_transmitting(const hrc7000_dmr_t *e);
  // The latest slot boundary (hal_dmr_modem_t.slot_clock): its tick and time; ts the outbound slot that started there
+diff --git a/drivers/modem/hrc_common/hrc6000_air.c b/drivers/modem/hrc_common/hrc6000_air.c
+index c513491..cf33ac5 100644
+--- a/drivers/modem/hrc_common/hrc6000_air.c
++++ b/drivers/modem/hrc_common/hrc6000_air.c
+@@ -84,6 +84,15 @@
+ #define SOFT_PER_KHZ	11u	// soft counts per kHz of deviation
+ #define DC_MAX16	(8 * 16)
+ 
++// The board's own receive tap (the HR_C5000 gives no samples: boards/md380/disc_md380.c), from MD-380 support in
++// the base firmware (RadioFoundry #2266)
++#ifndef HRC_OWN_TAP
++#define HRC_OWN_TAP	0
++#endif
++#define OWN_READ	32u	// samples a read of the tap (on the modem task's stack) ...
++#define OWN_READS	16u	// ... and reads a poll at most: 64 ms, all the tap holds
++#define OWN_SAMPLE_US	125u	// 8 kHz
++
+ static bool w(hrc6000_air_t *a, uint8_t reg, uint8_t val)
+ {
+ 	return hrc_write(a->dev, HRC_PAGE_SYS, reg, val);
+@@ -180,6 +189,9 @@ uint32_t hrc6000_air_fit_tap(const air_profile_t *p, const hal_baseband_t *tap)
+ {
+ 	uint32_t f = hrc6000_air_fit(p);
+ 
++#if HRC_OWN_TAP
++	f &= ~(uint32_t)(AIR_FIT_RX | AIR_FIT_SOFT | AIR_FIT_NEEDS_SYNC);	// no receive of the chip's own
++#endif
+ 	// The copy receives what the correlator can't; transmit stays the chip's, so a profile it can't send gets nothing
+ 	if (f != 0 && (f & AIR_FIT_RX) == 0 && tap != NULL) {
+ 		f |= air_softmodem_rx_fit(p, tap);
+@@ -422,7 +434,8 @@ static void take_half(hrc6000_air_t *a, uint32_t t)
+ // Receive (10.2). The timing starts again: the next chunk is a gap, FREE_RUN until a sync
+ static void rx_setup(hrc6000_air_t *a)
+ {
+-	if (a->rx_copy) {
++	a->own_flush = HRC_OWN_TAP && a->rx_copy;
++	if (a->rx_copy && !HRC_OWN_TAP) {
+ 		copy_on(a);	// receive through the FM copy (10.6); the soft modem starts over at its gap
+ 		return;
+ 	}
+@@ -725,7 +738,7 @@ void hrc6000_air_init(hrc6000_air_t *a, hrc_t *dev, const hrc6000_dmr_ops_t *ops
+ 
+ bool hrc6000_air_tap_start(hrc6000_air_t *a)
+ {
+-	if (a->open || a->tap || a->tap_desc == NULL) {
++	if (a->open || a->tap || a->tap_desc == NULL || HRC_OWN_TAP) {
+ 		return false;
+ 	}
+ 	lock(a);
+@@ -809,6 +822,68 @@ static void rx_samples(hrc6000_air_t *a)
+ 	}
+ }
+ 
++#if HRC_OWN_TAP
++// The tap runs while the session receives; each start is a new signal to the soft modem
++static void own_tap_run(hrc6000_air_t *a, bool on)
++{
++	if (on == a->own_run) {
++		return;
++	}
++	if (on) {
++		a->own_flush = a->own_timed = false;
++		air_softmodem_rx_reset(a->sm);
++		a->own_run = a->tap_desc->rx_start();
++	} else {
++		a->tap_desc->rx_stop();
++		a->own_run = false;
++	}
++}
++
++// What the board's tap holds, through the soft modem, which sees a hole by the samples' times
++static void own_tap_samples(hrc6000_air_t *a)
++{
++	int16_t s[OWN_READ];
++
++	if (a->own_flush && a->own_run) {
++		// After a retune: what the tap holds is the old channel's, and so is the soft modem's lock
++		a->own_flush = a->own_timed = false;
++		for (uint8_t i = 0; i < OWN_READS; i++) {
++			(void)a->tap_desc->rx_read(s, OWN_READ);	// 0 past a hole too, with more behind it
++		}
++		air_softmodem_rx_reset(a->sm);
++		return;
++	}
++	for (uint8_t i = 0; i < OWN_READS && a->open && a->own_run; i++) {
++		uint32_t t0 = now(a), t = a->tap_desc->rx_time_us();	// before the read: a hole can follow it
++		uint16_t n = a->tap_desc->rx_read(s, OWN_READ);
++		if (n == 0) {
++			return;
++		}
++		int32_t miss = (int32_t)(t - a->own_next);
++		if (a->own_timed && (miss >= (int32_t)OWN_SAMPLE_US || miss <= -(int32_t)OWN_SAMPLE_US)) {
++			a->st.overruns++;
++		}
++		a->own_next = t + (uint32_t)n * OWN_SAMPLE_US;
++		a->own_timed = true;
++		air_softmodem_rx(a->sm, s, n, t);
++		a->st.halves++;
++		a->st.modem_us += now(a) - t0;
++		a->st.modem_span_us += (uint32_t)n * OWN_SAMPLE_US;
++	}
++}
++#endif
++
++void hrc6000_air_own_stop(hrc6000_air_t *a)
++{
++#if HRC_OWN_TAP
++	if (!a->open) {
++		own_tap_run(a, false);
++	}
++#else
++	(void)a;
++#endif
++}
++
+ bool hrc6000_air_open(hrc6000_air_t *a, const air_profile_t *p, air_event_cb_t cb, void *ctx)
+ {
+ 	uint32_t f = hrc6000_air_fit_tap(p, a->tap_desc);
+@@ -816,7 +891,7 @@ bool hrc6000_air_open(hrc6000_air_t *a, const air_profile_t *p, air_event_cb_t c
+ 	if (f == 0 || cb == NULL || a->open || a->tap) {
+ 		return false;
+ 	}
+-	bool copy = (hrc6000_air_fit(p) & AIR_FIT_RX) == 0 && (f & AIR_FIT_RX) != 0;
++	bool copy = (HRC_OWN_TAP || (hrc6000_air_fit(p) & AIR_FIT_RX) == 0) && (f & AIR_FIT_RX) != 0;
+ 	if (copy && !air_softmodem_rx_open(a->sm, p, HRC6000_AIR_COPY_HZ, a->tap_desc->rx_counts_per_khz, sm_out, a)) {
+ 		return false;
+ 	}
+@@ -824,6 +899,7 @@ bool hrc6000_air_open(hrc6000_air_t *a, const air_profile_t *p, air_event_cb_t c
+ 	a->rx_copy = copy;
+ 	a->rhead = a->rtail = 0;
+ 	a->copy_saved = false;
++	a->own_run = false;
+ 	a->p = p;
+ 	a->cb = cb;
+ 	a->cb_ctx = ctx;
+@@ -860,7 +936,9 @@ void hrc6000_air_close(hrc6000_air_t *a, bool chip)
+ 		if (a->tx != HRC6000_AIR_RX) {
+ 			tx_stop(a, now(a), chip);	// its TX_DONE goes nowhere: the session ends
+ 		}
+-		copy_restore(a, chip);
++		if (!HRC_OWN_TAP) {
++			copy_restore(a, chip);
++		}
+ 		if (chip) {
+ 			dmr_setup(a);
+ 		}
+@@ -916,9 +994,17 @@ void hrc6000_air_poll(hrc6000_air_t *a)
+ 		}
+ 	}
+ 	unlock(a);
++#if HRC_OWN_TAP
++	if (a->open && a->rx_copy) {
++		// Off from the first chunk queued, as the copy's halves are dropped then
++		own_tap_run(a, !a->rx_paused && a->tx == HRC6000_AIR_RX && txq_count(a) == 0);
++		own_tap_samples(a);
++	}
++#else
+ 	if (a->open && a->rx_copy && !a->rx_paused && a->tx == HRC6000_AIR_RX) {
+ 		rx_samples(a);
+ 	}
++#endif
+ 	while (a->open && a->ev_tail != a->ev_head) {
+ 		__atomic_thread_fence(__ATOMIC_ACQUIRE);
+ 		hrc6000_air_ev_t e = a->evq[a->ev_tail % HRC6000_AIR_EVQ];
+diff --git a/drivers/modem/hrc_common/hrc6000_air.h b/drivers/modem/hrc_common/hrc6000_air.h
+index b49817c..021be13 100644
+--- a/drivers/modem/hrc_common/hrc6000_air.h
++++ b/drivers/modem/hrc_common/hrc6000_air.h
+@@ -127,6 +127,11 @@ typedef struct hrc6000_air {
+ 	bool rx_copy;		// the session receives through the copy
+ 	volatile bool copy;	// the chip is in the copy set-up and the system interrupt takes halves
+ 	bool copy_saved;
++	// A tap of the board's own (HRC_OWN_TAP: a chip that gives no samples), read by the poll, not the chip's FM RAM
++	bool own_run;		// it runs (task level: the poll starts and stops it, hrc6000_air_own_stop at the end)
++	volatile bool own_flush;	// receive set up again: the next poll drops what the tap and the soft modem hold
++	bool own_timed;		// own_next holds: where the tap's next sample is due, for a loss (st.overruns)
++	uint32_t own_next;
+ 	uint8_t saved_34, saved_81;	// FM audio filters and the interrupt mask before the copy set-up
+ 	uint8_t ram_half;	// the RAM half the next copy interrupt completes
+ 	bool last_any;
+@@ -202,6 +207,8 @@ bool hrc6000_air_open(hrc6000_air_t *a, const air_profile_t *p, air_event_cb_t c
+ // PA off, the deviation pair back, the chip back in the DMR receive set-up (when chip, else left as it is: the board
+ // has it in another mode). The board restarts the slot engine after it. Task level
+ void hrc6000_air_close(hrc6000_air_t *a, bool chip);
++// After the close, with no lock held: the board's own tap off
++void hrc6000_air_own_stop(hrc6000_air_t *a);
+ // The chip was put in DMR again (a mode change, a retune): the receive set-up again, the next chunk a gap
+ void hrc6000_air_rx_restart(hrc6000_air_t *a);
+ // The chip leaves DMR under the session: any transmission ends now (PA off, TX_DONE); receive waits for rx_restart
 diff --git a/drivers/power/battery/battery.h b/drivers/power/battery/battery.h
 index 4741d5c..43b88f4 100644
 --- a/drivers/power/battery/battery.h
@@ -85490,7 +86564,7 @@ index d52fe1d..140ac04 100644
  
  #endif
 diff --git a/hal/hal_air.h b/hal/hal_air.h
-index eb5774a..455f9bf 100644
+index eb5774a..6bb64c1 100644
 --- a/hal/hal_air.h
 +++ b/hal/hal_air.h
 @@ -22,6 +22,9 @@ typedef enum { AIR_TIMING_CONTINUOUS, AIR_TIMING_TDMA } air_timing_t;
@@ -85503,9 +86577,14 @@ index eb5774a..455f9bf 100644
  
  // One fixed pattern a mode puts on air. A provider with a correlator of its own takes the first ones it can use (a
  // modem chip: 24 symbols, all outer, not START_ONLY), as many as it holds, so a mode lists its patterns most useful
-@@ -128,6 +131,9 @@ typedef struct {
- 	uint32_t halves;	// FM copy halves taken (a tap provider)
- 	uint32_t overruns;	// ... dropped: the task was behind
+@@ -125,9 +128,12 @@ typedef void (*air_event_cb_t)(const air_event_t *ev, void *ctx);
+ typedef struct {
+ 	uint32_t records;	// receive records the chip gave (a correlator provider)
+ 	uint32_t synced;	// ... of those, with a sync detection
+-	uint32_t halves;	// FM copy halves taken (a tap provider)
+-	uint32_t overruns;	// ... dropped: the task was behind
++	uint32_t halves;	// FM copy halves taken (a tap provider); a board's own tap: the reads of it
++	uint32_t overruns;	// ... dropped: the task was behind; a board's own tap: holes in its samples' times
  	uint32_t chunks;	// chunks handed to the framer (AIR_EV_RX)
 +	uint32_t copy_restarts;	// the copy set up again after no half came for a while (a tap provider)
 +	uint32_t lost_ms;	// ... the first since start-up: its uptime (0: none) and four words of the platform's interrupt
@@ -86794,6 +87873,31 @@ index 326a4fb..74dc20b 100644
  #endif
  
  #endif
+diff --git a/platform/stm32f4/hrc/dmr_glue.c b/platform/stm32f4/hrc/dmr_glue.c
+index 95effc0..1f9dc44 100644
+--- a/platform/stm32f4/hrc/dmr_glue.c
++++ b/platform/stm32f4/hrc/dmr_glue.c
+@@ -892,7 +892,12 @@ static void air_event(const air_event_t *ev, void *ctx)
+ // The FM copy's band on this board (stm32_hrc_baseband), NULL when its RF chip doesn't feed the flat discriminator
+ static const hal_baseband_t *air_tap(void)
+ {
++#if HRC_OWN_TAP
++	extern const hal_baseband_t md380_baseband;	// the discriminator, sampled by the MCU (disc_md380.c)
++	return hooks != NULL && hooks->air_tap ? &md380_baseband : NULL;
++#else
+ 	return hooks != NULL && hooks->air_tap ? &stm32_hrc_baseband : NULL;
++#endif
+ }
+ 
+ static uint32_t air_fit(const air_profile_t *p)
+@@ -952,6 +957,7 @@ static void air_close(void)
+ 	air_on = false;
+ 	eng.txq_head = eng.txq_tail = 0;	// the soft modem's memory is the engine's queue again
+ 	unlock(NULL);
++	hrc6000_air_own_stop(AIR);
+ 	air_cb = NULL;
+ 	if (was_tx) {
+ 		air_tx_done();
 diff --git a/tests/host/Makefile b/tests/host/Makefile
 index 620197b..a2bc68f 100644
 --- a/tests/host/Makefile
@@ -93129,6 +94233,169 @@ index 67686e8..ac821d5 100644
  	test_rx_sleep();
  	test_am();
  	test_am_agc();
+diff --git a/tests/host/flatfillTest.c b/tests/host/flatfillTest.c
+new file mode 100644
+index 0000000..a143ca5
+--- /dev/null
++++ b/tests/host/flatfillTest.c
+@@ -0,0 +1,157 @@
++// SPDX-License-Identifier: MIT
++// Copyright (c) 2026 The RadioFoundry Authors
++// Flattened peaks put back (core/dsp/flatfill.h): the error against the uncut wave, a wave that was never cut, a run
++// across two calls, and random input
++#include <math.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <string.h>
++
++#include "dsp/flatfill.h"
++
++#define N	2400
++
++static int failures, checks;
++#define CHECK(c, ...) do { checks++; if (!(c)) { failures++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
++
++static const flatfill_t cfg = { .lo = -1100, .hi = 2030, .step = 20, .limit = 4000 };
++
++static double rms(const int16_t *a, const int16_t *b)
++{
++	double s = 0;
++
++	for (int i = 0; i < N; i++) {
++		s += (double)(a[2 * i] - b[2 * i]) * (a[2 * i] - b[2 * i]);
++	}
++	return sqrt(s / N);
++}
++
++int main(void)
++{
++	static int16_t want[2 * N + 8], cut[2 * N + 8], got[2 * N + 8], once[2 * N + 8];
++	const double hz[] = { 400, 700, 1000, 1500 };
++
++	// Cut below, then the same turned over and cut above
++	for (unsigned t = 0; t < 8; t++) {
++		unsigned f = t % 4;
++		int up = t < 4 ? 1 : -1;
++		flatfill_t c = cfg;
++
++		if (up < 0) {
++			c.lo = (int16_t)-cfg.hi;
++			c.hi = (int16_t)-cfg.lo;
++		}
++		for (int i = 0; i < N; i++) {
++			want[2 * i] = (int16_t)lrint(up * 1900 * sin(2 * M_PI * hz[f] * i / 24000 + 0.3));
++			want[2 * i + 1] = cut[2 * i + 1] = (int16_t)(i * 7);
++			cut[2 * i] = (int16_t)(up * want[2 * i] < -1400 ? up * -1400 : want[2 * i]);
++		}
++		memcpy(got, cut, sizeof got);
++		unsigned n = flatfill(got, 2, 2, N, &c);
++		CHECK(n >= (unsigned)(hz[f] / 10) - 2 && n <= (unsigned)(hz[f] / 10) + 1, "%g Hz: %u runs", hz[f], n);
++		CHECK(rms(got, want) < rms(cut, want) / 3, "%g Hz: %.0f of %.0f left", hz[f], rms(got, want), rms(cut, want));
++		for (int i = 0; i < N; i++) {
++			CHECK(got[2 * i + 1] == want[2 * i + 1], "the other channel at %d", i);
++			CHECK(up * got[2 * i] <= up * cut[2 * i], "short of the cut at %d", i);
++		}
++		// In pieces, as an interrupt gets them: the same
++		memcpy(once, cut, sizeof once);
++		for (unsigned e = 96; e <= N; e += 96) {
++			unsigned s = e < 96 + FLATFILL_MAX + 5 ? 2 : e - 96 - FLATFILL_MAX - 3;
++
++			(void)flatfill(once, 2, s, e, &c);
++		}
++		CHECK(rms(once, got) < 3, "%g Hz: in pieces %.1f away", hz[f], rms(once, got));
++		// Never cut: a round peak stays round
++		memcpy(got, want, sizeof got);
++		(void)flatfill(got, 2, 2, N, &c);
++		CHECK(rms(got, want) < 25, "%g Hz: an uncut wave moved %.1f", hz[f], rms(got, want));
++	}
++	// Two peaks side by side, cut into one long run: the plain cubic is far too high, a height for that length isn't
++	uint8_t height[FLATFILL_MAX - FLATFILL_MIN + 1];
++	flatfill_t scaled = cfg;
++
++	memset(height, 64, sizeof height);
++	scaled.height = height;
++	for (int i = 0; i < N; i++) {
++		int k = i % 120;
++		double out = k < 32 ? 900 * (1 - cos(2 * M_PI * k / 32)) : 0;
++		double dip = k > 8 && k < 24 ? 280 * (1 - cos(2 * M_PI * (k - 8) / 16)) : 0;
++
++		want[2 * i] = (int16_t)lrint(dip - out);
++		want[2 * i + 1] = cut[2 * i + 1] = 0;
++		cut[2 * i] = want[2 * i] < -1110 ? -1110 : want[2 * i];
++	}
++	memcpy(got, cut, sizeof got);
++	(void)flatfill(got, 2, 2, N, &cfg);
++	memcpy(once, cut, sizeof once);
++	(void)flatfill(once, 2, 2, N, &scaled);
++	CHECK(!memcmp(once, got, sizeof got), "64 is the cubic as it is");
++	unsigned run = 0;
++	for (int i = 0; i < 120; i++) {
++		run += cut[2 * i] == -1110;
++	}
++	CHECK(run == 13, "a run of %u", run);
++	height[13 - FLATFILL_MIN] = 24;
++	memcpy(once, cut, sizeof once);
++	(void)flatfill(once, 2, 2, N, &scaled);
++	CHECK(rms(once, want) < rms(got, want) / 2, "two peaks: %.0f left, %.0f by the plain cubic", rms(once, want), rms(got, want));
++	for (int i = 0; i < N; i++) {
++		CHECK(once[2 * i] <= cut[2 * i], "scaled short of the cut at %d", i);
++	}
++	// Flat longer than a peak lasts, and flat up to the end: left alone
++	for (int i = 0; i < N; i++) {
++		cut[2 * i] = i > 10 && i < 60 ? -1500 : 0;
++	}
++	memcpy(got, cut, sizeof got);
++	CHECK(flatfill(got, 2, 2, N, &cfg) == 0 && !memcmp(got, cut, sizeof got), "a long run");
++	CHECK(flatfill(got, 2, 2, 20, &cfg) == 0 && !memcmp(got, cut, sizeof got), "a run not over yet");
++	// ... in the interrupt's pieces too, wherever they fall
++	for (int len = FLATFILL_MAX + 1; len < 60; len++) {
++		for (int at = 200; at < 296; at++) {
++			for (int i = 0; i < N; i++) {
++				cut[2 * i] = i >= at && i < at + len ? -1500 : i == at - 1 || i == at + len ? -900 : 0;
++			}
++			memcpy(got, cut, sizeof got);
++			for (unsigned e = 183; e <= 600; e += 96) {
++				(void)flatfill(got, 2, e - 119, e, &cfg);
++			}
++			CHECK(!memcmp(got, cut, sizeof got), "a run of %d from %d, in pieces", len, at);
++		}
++	}
++	// Slopes that lead away from the peak, on either side: the cubic would fall short of the cut, which stays
++	for (int up = -1; up <= 1; up += 2) {
++		for (int i = 0; i < N; i++) {
++			cut[2 * i] = (int16_t)(i >= 100 && i < 106 ? up * 2500 : i == 98 || i == 107 ? up * 1000 : 0);
++		}
++		memcpy(got, cut, sizeof got);
++		CHECK(flatfill(got, 2, 2, N, &cfg) == 1 && !memcmp(got, cut, sizeof got), "short of the cut, side %d", up);
++	}
++	// From the very start: the two samples the slope needs stay out of it
++	for (int i = 0; i < N; i++) {
++		cut[2 * i] = i < 8 ? -1500 : 0;
++	}
++	memcpy(got, cut, sizeof got);
++	memcpy(once, cut, sizeof once);
++	CHECK(flatfill(got, 2, 0, N, &cfg) == flatfill(once, 2, 2, N, &cfg) && !memcmp(got, once, sizeof got), "from 0");
++	// Anything: inside the limit or as it was, and nothing past the end
++	uint32_t r = 0x1234567;
++	for (int t = 0; t < 2000; t++) {
++		int16_t v = 0;
++		for (int i = 0; i < N; i++) {
++			r ^= r << 13, r ^= r >> 17, r ^= r << 5;
++			if (r % 5 == 0) {
++				v = (int16_t)(r >> 20) - 2048;
++			}
++			cut[2 * i] = v;
++		}
++		memcpy(got, cut, sizeof got);
++		(void)flatfill(got, 2, 2, 200, &cfg);
++		CHECK(!memcmp(&got[400], &cut[400], sizeof got - 400 * sizeof got[0]), "wrote past the end");
++		for (int i = 0; i < 200; i++) {
++			CHECK(got[2 * i] <= 4000 && got[2 * i] >= -4000, "%d", got[2 * i]);
++		}
++	}
++	printf("flatfillTest: %d checks, %d failures\n", checks, failures);
++	return failures != 0;
++}
 diff --git a/tests/host/gfxTest.c b/tests/host/gfxTest.c
 index 0ee8190..e72dd51 100644
 --- a/tests/host/gfxTest.c
