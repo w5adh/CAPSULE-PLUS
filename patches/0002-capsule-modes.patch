@@ -1611,7 +1611,7 @@ index 053b8ca..61c37d6 100644
  # The codec slot and windows come from boards/dm32/memory.ld (__codec_*); profile is the id rfoundry gives a merged codec
  [codec]
 diff --git a/boards/dm32/config.mk b/boards/dm32/config.mk
-index bbf3ceb..b10cb4d 100644
+index bbf3ceb..d579bb6 100644
 --- a/boards/dm32/config.mk
 +++ b/boards/dm32/config.mk
 @@ -49,3 +49,18 @@ TCP_CONNS ?= 2
@@ -1627,7 +1627,7 @@ index bbf3ceb..b10cb4d 100644
 +CONFIG_DSTAR_TX_EQ ?= n
 +CONFIG_M17_HIFI_DEC ?= n
 +CONFIG_HOTSPOT_M17 ?= n
-+CONFIG_AIR_AES ?= n
++CONFIG_AIR_AES ?= y
 +CONFIG_DMR_CRC_DIAG ?= n
 +CONFIG_SIG_TONES ?= n
 +CONFIG_TALKAROUND ?= n
