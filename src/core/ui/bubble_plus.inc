@@ -124,7 +124,7 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 		rx0 -= 4;
 	}
 	rx0 -= 12;
-	uint8_t bars = rssi_bars(v->rssi_dbm);
+	uint8_t bars = rssi_bars(meter_dbm(v->rssi_dbm, v));
 	for (int i = 0; i < 4; i++)
 		gfx_fill(rx0 + i * 3, cy + 4 - (i + 1) * 2, 2, (i + 1) * 2, i < bars ? CU_TAN : CU_LINE);
 	cu_text_px(13, px + 39, cy, mode_word(v), CU_TAN, CU_LEFT, rx0 - 4 - (px + 39));

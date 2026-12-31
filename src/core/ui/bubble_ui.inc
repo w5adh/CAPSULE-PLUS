@@ -634,7 +634,7 @@ static void cu_strip(const radio_view_t *v, const ui_state_t *s, radio_state_t s
 		rx -= 10;
 	}
 	rx -= 18;
-	cu_signal(rx, cy, rssi_bars(v->rssi_dbm));
+	cu_signal(rx, cy, rssi_bars(meter_dbm(v->rssi_dbm, v)));
 	int room_end = rx - 6;
 
 	const char *mw = mode != NULL ? mode : mode_word(v);
@@ -1321,7 +1321,7 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 			cu_text(L->small, cx, my + 98, l1, CU_TAN, CU_CENTER, inner);
 			cu_text(L->small, cx, my + 122, l2, CU_TAN, CU_CENTER, inner);
 		}
-		cu_meter(cx - CU_METER_W / 2, sq_y, cu_rssi_segments(v->rssi_dbm, true), CU_RXC, CU_DIM);
+		cu_meter(cx - CU_METER_W / 2, sq_y, cu_rssi_segments(meter_dbm(v->rssi_dbm, v), true), CU_RXC, CU_DIM);
 #if CONFIG_DMR
 		if (v->ch.mode == RADIO_MODE_DMR && fl_of(v->dmr.call.src) >= 0)	// the caller's flag, left of the meter
 			hud_flag(fl_of(v->dmr.call.src), mx + 14, sq_y - 9, 30, 20);
@@ -1331,7 +1331,7 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 		cu_text(L->small, cx, my + 88, l1, CU_TAN, CU_CENTER, inner);
 		cu_text(L->small, cx, my + 118, fl, cu_acc ? CU_DIM : CU_TAN, CU_CENTER, inner);
 		cu_meter(cx - CU_METER_W / 2, sq_y,
-			 receiving ? cu_rssi_segments(v->rssi_dbm, true) : 0, CU_RXC, CU_DIM);
+			 receiving ? cu_rssi_segments(meter_dbm(v->rssi_dbm, v), true) : 0, CU_RXC, CU_DIM);
 	}
 	cu_heard(v, s, heard_y, heard_rows);
 	if (false)	// Capsule+: no Restricted Mode
@@ -1349,7 +1349,7 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 static __attribute__((noinline)) bool cu_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l)
 {
 	cu_pal();
-	if ((l->body != NULL && (l->count == 0 || strlen(l->body) > 64)) || l->header != NULL || gfx_width() < 200 ||
+	if ((l->body != NULL && (l->count == 0 || strlen(l->body) > 36 || strchr(l->body, '\n') != NULL)) || l->header != NULL || gfx_width() < 200 ||
 	    gfx_height() < 300)
 		return false;	// text pages and search results keep their own layout; a short note over a list is drawn
 	const ui_layout_t *L = &ui_layout;

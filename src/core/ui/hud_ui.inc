@@ -765,7 +765,7 @@ static void hud_strip(const radio_view_t *v, const ui_state_t *s)
 		rx -= sm ? 4 : 8;
 	}
 	rx -= sm ? 12 : 20;
-	uint8_t bars = rssi_bars(v->rssi_dbm);
+	uint8_t bars = rssi_bars(meter_dbm(v->rssi_dbm, v));
 	for (int i = 0; i < 4; i++) {
 		int bh = sm ? 2 + i * 2 : 4 + i * 4;
 		gfx_fill(rx + i * (sm ? 3 : 5), cy + (sm ? 4 : 7) - bh, sm ? 2 : 3, bh, i < bars ? hc.prim : hc.line);
@@ -3556,7 +3556,7 @@ static bool hud_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t
 	// located channels in range") is drawn here, the note under the title
 	if (!hud_active())
 		return false;
-	if (l->header != NULL || (l->body != NULL && (l->count == 0 || strlen(l->body) > 64))) {
+	if (l->header != NULL || (l->body != NULL && (l->count == 0 || strlen(l->body) > 36 || strchr(l->body, '\n') != NULL))) {
 		hud_list_text(v, s, l);	// search results and texts: compact rows
 		return true;
 	}
