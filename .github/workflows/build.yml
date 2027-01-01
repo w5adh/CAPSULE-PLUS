@@ -61,4 +61,4 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           gh release create "DM36_v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Capsule+ DM-36 experimental v$VERSION" \
-            --notes "Experimental Capsule+ for the Baofeng DM-36. New in this version: the Spanish image (capsule-plus-dm36-es) now has the Capsule+ screens in Spanish. Known issue: static behind beeps and digital voice, heard with the factory firmware too. Transmit is not yet checked: install at your own risk, and please open an issue with what works and what does not. Holds no AMBE codec."
+            --notes "Experimental Capsule+ for the Baofeng DM-36. New in this version: a third interface style, Kraken, with ten colors, chosen in Settings > Display with Style and Color. Kraken has not been tried on a radio yet. Known issue: static behind beeps and digital voice, heard with the factory firmware too. Transmit is not yet checked: install at your own risk, and please open an issue with what works and what does not. Holds no AMBE codec."
