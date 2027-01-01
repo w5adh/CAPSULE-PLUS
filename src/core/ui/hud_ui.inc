@@ -3284,12 +3284,23 @@ static __attribute__((noinline)) void hud_popup_unknown(const ui_state_t *s)
 	hud_keys(s, hp.held ? HUD_ES("FREE", "SOLTAR") : HUD_ES("HOLD", "FIJAR"), HUD_ES("CLOSE", "CERRAR"));
 }
 
+#if CONFIG_UI_KRAKEN
+static __attribute__((noinline)) void kr_popup(const ui_state_t *s);	// kraken_ui.inc
+static bool kr_on(void);	// bubble_ui.inc
+#endif
+
 static void hud_popup(const ui_state_t *s)
 {
 	if (hp.src == HUD_SRC_UNKNOWN) {
 		hud_popup_unknown(s);
 		return;
 	}
+#if CONFIG_UI_KRAKEN
+	if (kr_on()) {
+		kr_popup(s);
+		return;
+	}
+#endif
 	int w = gfx_width();
 	int x0 = HUD_PAD + 4, bw = w - 2 * x0, y0 = HUD_BODY_Y + 8, h = HUD_BAR_Y - 6 - y0;
 	gfx_fill(x0 - 4, y0 - 5, bw + 8, h + 9, hc.bg);

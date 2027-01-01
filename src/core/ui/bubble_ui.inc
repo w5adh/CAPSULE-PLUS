@@ -45,9 +45,19 @@
 #define CU_HOME_POWER_DUAL	0	// the dual watch panes carry no TX frequency or power in Capsule+
 #define CU_HOME_CH_NUMBER	(ui_st.home_ch_number)	// Settings > Display > Channel number on Home
 
+#if CONFIG_UI_KRAKEN
+// The Kraken style (kraken_ui.inc): Bubble's machinery in its own colors and shapes, on the 240 x 320 screen
+static bool kr_on(void)
+{
+	return ui_style >= UI_STYLE_KRAKEN && ui_style < UI_STYLE_COUNT && gfx_height() >= 300;
+}
+#else
+#define kr_on()	false
+#endif
+
 static bool custom_ui_enabled(void)
 {
-	return ui_style >= UI_STYLE_CUSTOM && ui_style <= UI_STYLE_CUSTOM_DRIVE_LIGHT && ui_style_available();
+	return ((ui_style >= UI_STYLE_CUSTOM && ui_style <= UI_STYLE_CUSTOM_DRIVE_LIGHT) || kr_on()) && ui_style_available();
 }
 
 static struct { color_t bg, box, tan, ink, dim, line, sel, edit, heard, tag, tag_line, tag_ink, rx, rxink, tx, sel_line, box_line; } cu_p;
@@ -69,6 +79,49 @@ static color_t cu_acc_turn(unsigned i)
 	static const uint8_t turn[4] = { CU_A_GREEN, CU_A_ORANGE, CU_A_BLUE, CU_A_TEAL };
 	return cu_acc[turn[i & 3u]];
 }
+
+#if CONFIG_UI_KRAKEN
+static color_t kr_card;	// the active card; idle ones are cu_p.box
+// accent, ink, ground, active card, edge, idle card, soft ink, transmit: the colors of the Kraken firmware's schemes
+static const color_t kr_schemes[][8] = {
+#define K(a, b, c, d, e, f, g, h) { a, b, c, d, e, f, g, h }
+#define C(x)	RGB565(((x) >> 16) & 255, ((x) >> 8) & 255, (x) & 255)
+	K(C(0x4FE0C6), C(0xF2F7EE), C(0x04121C), C(0x0D3A47), C(0x1D4654), C(0x071E2A), C(0xB9D0D0), C(0xFF7A45)),	// Deep Sea
+	K(C(0x00695E), C(0x06202B), C(0xF6F3E8), C(0xD3E6E2), C(0xAFCBC7), C(0xE8EDE4), C(0x38535D), C(0xB83A08)),	// Daylight
+	K(C(0xFF6B5E), C(0xFFF1EC), C(0x160507), C(0x4A1318), C(0x612026), C(0x260A0D), C(0xE0B5B0), C(0xFFC247)),	// Blood Tide
+	K(C(0x92D6FF), C(0xF3F9FF), C(0x05101F), C(0x143A66), C(0x24507F), C(0x0A1E37), C(0xB5CBE3), C(0xFF7A45)),	// Ice
+	K(C(0xF0F0F0), C(0xFFFFFF), C(0x000000), C(0x2B2B2B), C(0x454545), C(0x141414), C(0xBEBEBE), C(0xFF7A45)),	// Ink
+	K(C(0xA4E34F), C(0xF4F9E8), C(0x081106), C(0x21401A), C(0x34552A), C(0x11210D), C(0xBFD3B0), C(0xFF7A45)),	// Kelp
+	K(C(0xEE4034), C(0xFF7A6C), C(0x000000), C(0x3A0906), C(0x5A100B), C(0x1C0403), C(0xE8584B), C(0xFFB09A)),	// Night Watch
+	K(C(0xDEC58D), C(0xFAF4E3), C(0x14110A), C(0x41391F), C(0x574D2F), C(0x221E11), C(0xCFC3A3), C(0xFF7A45)),	// Sandbar
+	K(C(0xFFCB45), C(0xFFF7E3), C(0x130D03), C(0x443310), C(0x5C4719), C(0x231A08), C(0xDCCBA0), C(0xFF7A45)),	// Treasure
+	K(C(0xBBA2FF), C(0xF6F1FF), C(0x0D0719), C(0x33205C), C(0x48327A), C(0x1A1031), C(0xC9BCE6), C(0xFF7A45)),	// Deep Violet
+#undef C
+#undef K
+};
+
+static void kr_pal(void)
+{
+	const color_t *k = kr_schemes[ui_style - UI_STYLE_KRAKEN];
+	cu_p.bg = cu_p.ink = cu_p.rxink = k[2];
+	cu_p.tan = cu_p.heard = cu_p.tag_ink = k[1];
+	cu_p.sel = cu_p.rx = k[0];
+	cu_p.box = cu_p.tag = k[5];
+	cu_p.box_line = cu_p.line = cu_p.tag_line = k[4];
+	cu_p.dim = k[6];
+	cu_p.edit = cu_p.tx = k[7];
+	cu_p.sel_line = 0;
+	kr_card = k[3];
+}
+
+// kraken_ui.inc
+static __attribute__((noinline)) void kr_bar(const ui_state_t *s, const char *left, const char *mid, const char *right);
+static __attribute__((noinline)) void kr_home(const radio_view_t *v, const ui_state_t *s, const char *name,
+	const char *l1, const char *l2, const char *call, const char *rest, const char *loc, const char *freq, bool rx);
+#if CONFIG_DUAL_WATCH
+static __attribute__((noinline)) void kr_dual_pane(const radio_view_t *v, const ui_state_t *s, int i, int y, int ph);
+#endif
+#endif
 
 static void cu_pal(void)
 {
@@ -226,6 +279,10 @@ static void cu_pal(void)
 	default:
 		break;
 	}
+#if CONFIG_UI_KRAKEN
+	if (kr_on())
+		kr_pal();
+#endif
 }
 
 // The palette every screen of this style (and the stock screens it falls back to) is drawn with
@@ -586,7 +643,9 @@ static void cu_strip(const radio_view_t *v, const ui_state_t *s, radio_state_t s
 	ui_strip_draws++;
 	const font_t *f = ui_layout.small, *tn = ui_layout.tiny;
 	int w = gfx_width(), cy = CU_STRIP_Y + CU_STRIP_H / 2;
-	cu_bubble(CU_STRIP_X_PAD, CU_STRIP_Y, w - 2 * CU_STRIP_X_PAD, CU_STRIP_H, 9, CU_BOX);
+	color_t face = kr_on() ? CU_BG : CU_BOX;
+	if (!kr_on())
+		cu_bubble(CU_STRIP_X_PAD, CU_STRIP_Y, w - 2 * CU_STRIP_X_PAD, CU_STRIP_H, 9, CU_BOX);
 
 	const char *word = TR(TOP_STATE_IDLE, "IDLE");
 	color_t fill = CU_SEL, ink = CU_INK;
@@ -599,6 +658,10 @@ static void cu_strip(const radio_view_t *v, const ui_state_t *s, radio_state_t s
 	case RS_TX_DENIED: word = TR(TOP_STATE_NO_TX, "NO TX"); fill = CU_AMBER; ink = CU_ONCOL; break;
 	default: idle = true; break;
 	}
+	if (kr_on() && st == RS_TX) {	// Kraken's own transmit color
+		fill = CU_TXC;
+		ink = CU_INK;
+	}
 #if CONFIG_DUAL_WATCH
 	if (idle && s->dual.on && s->dual.rx != UI_DUAL_NONE) {	// a channel's own receiver hears a call
 		word = "RX"; fill = CU_RXC; ink = CU_RXINK; idle = false;
@@ -609,10 +672,10 @@ static void cu_strip(const radio_view_t *v, const ui_state_t *s, radio_state_t s
 		pw = 46;
 	int px = CU_STRIP_X_PAD + 5;
 	if (idle) {
-		cu_bubble_outline(px, CU_STRIP_Y + 4, pw, 24, 5, 2, CU_TAN, CU_BOX);
+		cu_bubble_outline(px, CU_STRIP_Y + 4, pw, 24, kr_on() ? 12 : 5, 2, kr_on() ? CU_LINE : CU_TAN, face);
 		cu_text(f, px + pw / 2, cy, word, CU_TAN, CU_CENTER, pw);
 	} else {
-		cu_bubble(px, CU_STRIP_Y + 4, pw, 24, 5, fill);
+		cu_bubble(px, CU_STRIP_Y + 4, pw, 24, kr_on() ? 12 : 5, fill);
 		cu_text(f, px + pw / 2, cy, word, ink, CU_CENTER, pw);
 	}
 	int x = px + pw + 8;
@@ -687,6 +750,12 @@ static void cu_bar(const ui_state_t *s, const char *left, const char *mid, const
 		mid = "";
 		right = "LOCKED";
 	}
+#if CONFIG_UI_KRAKEN
+	if (kr_on() && s->toast == NULL) {
+		kr_bar(s, left, mid, right);
+		return;
+	}
+#endif
 	const font_t *big = ui_layout.medium;
 	int w = gfx_width(), h = gfx_height();
 	int y = h - CU_BAR_H - CU_STRIP_Y;
@@ -756,6 +825,12 @@ static const char *cu_ch_number(uint16_t n, char *out, size_t cap)
 #if CONFIG_DUAL_WATCH
 static void cu_dual_pane(const radio_view_t *v, const ui_state_t *s, int i, int y, int ph)
 {
+#if CONFIG_UI_KRAKEN
+	if (kr_on()) {
+		kr_dual_pane(v, s, i, y, ph);
+		return;
+	}
+#endif
 	const ui_dual_pane_t *p = &s->dual.pane[i];
 	const ui_layout_t *L = &ui_layout;
 	int w = gfx_width(), x0 = CU_STRIP_X_PAD, bw = w - 2 * CU_STRIP_X_PAD;
@@ -1278,6 +1353,16 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
 	sb_str(&b, " MHz");
 
 	int sq_y = my + mh - 16;
+#if CONFIG_UI_KRAKEN
+	if (kr_on()) {
+		sb_init(&b, fl, sizeof fl);
+		sb_freq(&b, hz);
+		kr_home(v, s, up, l1, l2, call, rest, loc, fl, rx);
+		cu_bar(s, CU_ES("MENU", "MEN\xDA"), "", hud_wx_key(v) ? "WIRES-X" : "");
+		ui_draw_banner(s);
+		return true;
+	}
+#endif
 	if (tx && !data) {
 		if (s->tx_ring)	// Settings > Display > Transmit timer ring
 			cu_tx_ring(v, mx, my, mw, mh, 10);
@@ -1419,6 +1504,8 @@ static __attribute__((noinline)) bool cu_list(const radio_view_t *v, const ui_st
 		}
 		int avail = w - 2 * CU_STRIP_X_PAD - 28;
 		int vw = 0;
+		if (kr_on())
+			cu_upper(val, sizeof val, val);
 		if (val[0]) {
 			vw = cu_text_px(22, w - CU_STRIP_X_PAD - 14, y + rowh / 2, val, vfg, CU_RIGHT, avail / 2) + 10;
 		}
@@ -1431,13 +1518,14 @@ static __attribute__((noinline)) bool cu_list(const radio_view_t *v, const ui_st
 	if (title != NULL)
 		cu_upper(tt, sizeof tt, title);
 	cu_bar(s, "OK", tt, CU_ES("BACK", "ATR\xC1S"));
+	int ax = kr_on() ? 44 : 52;
 	int cy = h - CU_BAR_H - CU_STRIP_Y + CU_BAR_H / 2;
 	if (first > 0)
 		for (int k = 0; k < 7; k++)
-			gfx_hline(w / 2 - 52 - k / 2, cy - 4 + k, 2 * (k / 2) + 1, CU_TAN);
+			gfx_hline(w / 2 - ax - k / 2, cy - 4 + k, 2 * (k / 2) + 1, CU_TAN);
 	if (first + rows < l->count)
 		for (int k = 0; k < 7; k++)
-			gfx_hline(w / 2 + 52 - (6 - k) / 2, cy - 4 + k, 2 * ((6 - k) / 2) + 1, CU_TAN);
+			gfx_hline(w / 2 + ax - (6 - k) / 2, cy - 4 + k, 2 * ((6 - k) / 2) + 1, CU_TAN);
 	ui_draw_banner(s);
 	return true;
 }
