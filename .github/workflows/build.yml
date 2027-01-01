@@ -173,4 +173,4 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           gh release create "DM1701_v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Capsule+ DM-1701 experimental v$VERSION" \
-            --notes "Experimental Capsule+ for the Baofeng DM-1701 / Retevis RT84. New: the Kraken interface style (Settings > Display > Style), long APRS messages shown in full, and fixes to the FM signal meter, MDC 1200 ID and digital receive volume. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."
+            --notes "Experimental Capsule+ for the Baofeng DM-1701 / Retevis RT84. Version numbers now match the other digital radios (this follows DM-1701 v0.2); the radio's features are the same as in v0.2. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."
