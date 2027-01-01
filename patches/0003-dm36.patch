@@ -2247,7 +2247,7 @@ new file mode 100644
 index 00000000..92a82473
 --- /dev/null
 +++ b/core/ui/kraken_ui.inc
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,458 @@
 +// SPDX-License-Identifier: MIT
 +// Copyright (c) 2026 W5ADH
 +// Capsule+ Kraken style (Settings > Display > Style): the look of the Kraken firmware on the DM-32. It uses the Bubble
@@ -2510,7 +2510,10 @@ index 00000000..92a82473
 +		const char *st = fl_state(hp.src);
 +		const char *land = st != NULL ? st : fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : HUD_ES("LOCATION", "UBICACI\xD3N");
 +		cu_text(L->tiny, tx0, y + 121, land, ink, CU_LEFT, iw);
-+		kr_two_lines(31, tx0, y + 143, 26, hp.loc[0] ? hp.loc : HUD_ES("NOT KNOWN", "DESCONOCIDA"), ink, iw);
++		// a town too long for one line goes smaller, so its second line clears the talkgroup
++		const char *loc = hp.loc[0] ? hp.loc : HUD_ES("NOT KNOWN", "DESCONOCIDA");
++		bool wide = cu_sw(&cu_saira[cu_face(31)], loc) > iw;
++		kr_two_lines(wide ? 22 : 31, tx0, y + (wide ? 140 : 143), 21, loc, ink, iw);
 +	}
 +	// the talkgroup at the card's foot
 +	hud_upper(up, sizeof hud_wb, hp.tg);
