@@ -64,8 +64,8 @@ static __attribute__((noinline)) void kr_bar(const ui_state_t *s, const char *le
 // Text over at most two lines, broken at the last space that fits; returns how many it took
 static int kr_two_lines(int px, int x, int cy, int step, const char *s, color_t c, int max_w)
 {
-	static char a[48];
-	str_copy(a, sizeof a, s);
+	char *a = hud_wa;
+	str_copy(a, sizeof hud_wa, s);
 	const cu_sface_t *fc = &cu_saira[cu_face(px)];
 	if (cu_sw(fc, a) <= max_w) {
 		cu_text_px(px, x, cy, a, c, CU_LEFT, max_w);
@@ -102,7 +102,7 @@ static __attribute__((noinline)) void kr_home(const radio_view_t *v, const ui_st
 	bool tx = v->state == RS_TX, data = tx && (v->tx_auto || v->aprs_tx);
 	bool called = !tx && rx && call[0];
 	const char *zone = v->vfo ? "VFO" : v->zone_name;
-	static char opt[16], who[48];
+	char *opt = hud_wb, *who = hud_wb;	// one at a time
 
 	if (tx || called) {
 		// a solid card, and the meter under it; with the transmit timer ring the card is open, for the ring to show
@@ -129,7 +129,7 @@ static __attribute__((noinline)) void kr_home(const radio_view_t *v, const ui_st
 			int flag = -1;
 #if CONFIG_DMR
 			sbuf_t b;
-			sb_init(&b, who, sizeof who);
+			sb_init(&b, who, sizeof hud_wb);
 			if (v->ch.mode == RADIO_MODE_DMR) {
 				flag = fl_of(v->dmr.call.src);
 				sb_str(&b, "ID ");
@@ -156,7 +156,7 @@ static __attribute__((noinline)) void kr_home(const radio_view_t *v, const ui_st
 	cu_text(L->tiny, cx, y + 13, zone, CU_TAN, CU_CENTER, iw / 2);
 	cu_text(L->tiny, w - x - 10, y + 13, mode_word(v), CU_SEL, CU_RIGHT, iw / 4);
 	if (CU_HOME_CH_NUMBER && !v->vfo && v->channel_number)
-		cu_text(L->tiny, tx0, y + 13, cu_ch_number(v->channel_number, opt, sizeof opt), CU_DIM, CU_LEFT, iw / 4);
+		cu_text(L->tiny, tx0, y + 13, cu_ch_number(v->channel_number, opt, sizeof hud_wb), CU_DIM, CU_LEFT, iw / 4);
 	cu_text_px(40, cx, y + 48, name, CU_TAN, CU_CENTER, iw);
 	cu_text(L->medium, cx, y + 82, l1, CU_SEL, CU_CENTER, iw);
 	cu_text(L->small, cx, y + 106, l2, CU_DIM, CU_CENTER, iw);
@@ -188,15 +188,15 @@ static __attribute__((noinline)) void kr_dual_pane(const radio_view_t *v, const 
 	bool on = sel || rx;
 	cu_bubble_outline(x, y, cw, ph, 16, on ? 2 : 1, on ? ring : CU_LINE, on ? kr_card : CU_BOX);
 
-	static char buf[64], up[64];
+	char *buf = hud_wa, *up = hud_wb;
 	sbuf_t b;
 	const char *pm = tx ? "TX" : rx ? "RX" : ui_mode_name(p->mode);
 	int mw = cu_text(L->tiny, x + cw - 10, y + 12, pm, on ? ring : CU_DIM, CU_RIGHT, iw / 3);
 	cu_text(L->tiny, tx0, y + 12, p->vfo ? "VFO" : p->zone, CU_DIM, CU_LEFT, iw - mw - 8);
-	dual_name(s, i, buf, sizeof buf);
-	cu_upper(up, sizeof up, buf);
+	dual_name(s, i, buf, sizeof hud_wa);
+	cu_upper(up, sizeof hud_wb, buf);
 	cu_text_px(31, tx0, y + 36, up, main, CU_LEFT, iw);
-	sb_init(&b, buf, sizeof buf);
+	sb_init(&b, buf, sizeof hud_wa);
 	if (rx) {
 		sb_str(&b, p->caller);
 	} else {
@@ -205,12 +205,12 @@ static __attribute__((noinline)) void kr_dual_pane(const radio_view_t *v, const 
 			sb_str(&b, "  ");
 		sb_str(&b, p->detail);
 	}
-	cu_upper(up, sizeof up, buf);
+	cu_upper(up, sizeof hud_wb, buf);
 	cu_text(L->small, tx0, y + 63, up, on ? ring : CU_DIM, CU_LEFT, iw);
 	int cy = y + ph - 18;
 	cu_bubble(tx0, cy - 11, 23, 23, 11, on ? ring : CU_LINE);
 	cu_text(L->small, tx0 + 11, cy, i ? "B" : "A", on ? CU_INK : CU_TAN, CU_CENTER, 20);
-	sb_init(&b, buf, sizeof buf);
+	sb_init(&b, buf, sizeof hud_wa);
 	sb_freq(&b, tx ? radio_tx_frequency(v) : p->rx_hz);
 	cu_text(L->medium, tx0 + 30, cy, buf, sel || rx ? CU_TAN : CU_DIM, CU_LEFT, iw - 30 - 74);
 	if (tx || rx)
@@ -228,9 +228,9 @@ static __attribute__((noinline)) void kr_popup(const ui_state_t *s)
 	gfx_fill(0, y - 1, w, end - y + 2, CU_BG);
 	cu_bubble(x, y, cw, h, 16, fill);
 	// who or what this is, the side and HELD
-	static char top[40], idt[20], up[48];
+	char *top = hud_wb, *idt = hud_wb, *up = hud_wb;	// drawn as each is built
 	sbuf_t b;
-	sb_init(&b, top, sizeof top);
+	sb_init(&b, top, sizeof hud_wb);
 	if (hp.buddy) {
 		sb_str(&b, HUD_ES("BUDDY ON THE AIR", "AMIGO EN EL AIRE"));
 	} else if (fl.new_src == hp.src) {
@@ -247,7 +247,7 @@ static __attribute__((noinline)) void kr_popup(const ui_state_t *s)
 	cu_text_px(44, cx, y + 44, hp.call, ink, CU_CENTER, iw);
 	bool id_only = hp.call[0] >= '0' && hp.call[0] <= '9' && !hp.name[0];
 	cu_text(L->medium, tx0, y + 77, id_only ? HUD_ES("NOT IN DATABASE", "SIN REGISTRO") : hp.name, ink, CU_LEFT, iw);
-	sb_init(&b, idt, sizeof idt);
+	sb_init(&b, idt, sizeof hud_wb);
 	sb_str(&b, "ID ");
 	sb_u32(&b, hp.src, 1);
 	int fk = fl_of(hp.src);
@@ -263,7 +263,7 @@ static __attribute__((noinline)) void kr_popup(const ui_state_t *s)
 		kr_two_lines(31, tx0, y + 143, 26, hp.loc[0] ? hp.loc : HUD_ES("NOT KNOWN", "DESCONOCIDA"), ink, iw);
 	}
 	// the talkgroup at the card's foot
-	hud_upper(up, sizeof up, hp.tg);
+	hud_upper(up, sizeof hud_wb, hp.tg);
 	cu_text(L->small, tx0, y + h - 13, up, ink, CU_LEFT, iw);
 	kr_swoosh(x + 6, end - 40, cw - 12, 36, hp.live ? kr_level(hp.dbm) : 0, fill);
 	hud_keys(s, hp.held ? HUD_ES("FREE", "SOLTAR") : HUD_ES("HOLD", "FIJAR"), HUD_ES("CLOSE", "CERRAR"));
