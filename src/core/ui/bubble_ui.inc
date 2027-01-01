@@ -46,10 +46,10 @@
 #define CU_HOME_CH_NUMBER	(ui_st.home_ch_number)	// Settings > Display > Channel number on Home
 
 #if CONFIG_UI_KRAKEN
-// The Kraken style (kraken_ui.inc): Bubble's machinery in its own colors and shapes, on the 240 x 320 screen
+// The Kraken style (kraken_ui.inc): Bubble's machinery in its own colors and shapes
 static bool kr_on(void)
 {
-	return ui_style >= UI_STYLE_KRAKEN && ui_style < UI_STYLE_COUNT && gfx_height() >= 300;
+	return ui_style >= UI_STYLE_KRAKEN && ui_style < UI_STYLE_COUNT && (gfx_height() >= 300 || hud_small());
 }
 #else
 #define kr_on()	false

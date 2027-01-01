@@ -12,6 +12,17 @@ static void hsm_segs(int x, int y, int lvl, color_t on)
 		gfx_fill(x + i * 4, y, 3, 5, i < lvl ? on : hc.line);
 }
 
+#if CONFIG_UI_KRAKEN
+// kraken_ui.inc
+static __attribute__((noinline)) void kr_s_single(const radio_view_t *v, const ui_state_t *s, const char *call,
+	const char *name, const char *loc, const char *l1, bool live, char *up, size_t upn, char *fl, size_t fln);
+#if CONFIG_DUAL_WATCH
+static __attribute__((noinline)) void kr_s_pane(const radio_view_t *v, const ui_state_t *s, int i, int y, int ph,
+	const char *call, const char *who, char *buf, size_t bufn);
+#endif
+static __attribute__((noinline)) void kr_s_popup(const ui_state_t *s);
+#endif
+
 static int hsm_lvl(int dbm)
 {
 	return hu_level(dbm) * 8 / 20;
@@ -25,20 +36,33 @@ static __attribute__((noinline)) void hsm_pane(const radio_view_t *v, const ui_s
 	int w = gfx_width(), x0 = HUD_PAD, bw = w - 2 * HUD_PAD;
 	bool sel = s->dual.sel == i, tx = sel && v->state == RS_TX, rx = !tx && p->rx;
 	color_t edge = tx ? hc.tx : rx ? hc.rx : sel ? hc.amber : hc.line;
-	hu_panel(x0, y, bw, ph, 6, i ? (HU_TR | HU_BL) : (HU_TL | HU_BR), hc.panel, edge, sel ? 2 : 1);
+	bool kraken = false;
+#if CONFIG_UI_KRAKEN
+	kraken = kr_on();
+#endif
+	if (!kraken)
+		hu_panel(x0, y, bw, ph, 6, i ? (HU_TR | HU_BL) : (HU_TL | HU_BR), hc.panel, edge, sel ? 2 : 1);
 	static char buf[64], up[64], call[24], name[32], loc[40], plain[HUD_ALT_MAX];
 	sbuf_t b;
 	int ix = x0 + 4, iw = bw - 8, cy = y + 8;
-	const char *ab = i ? "B" : "A";
-	if (tx || rx || sel)
-		hu_tag(ix, cy - 5, 13, 11, ab, edge, 0, tx ? hc.white : hc.ink);
-	else
-		hu_tag(ix, cy - 5, 13, 11, ab, 0, hc.dim, hc.dim);
-	dual_name(s, i, buf, sizeof buf);
-	hud_upper(up, sizeof up, buf);
-	int stw = hud_text(9, ix + iw, cy, tx ? "TX" : rx ? "RX" : HUD_ES("STBY", "ESP"), tx ? hc.tx : rx ? hc.rx : hc.dim, HR, 40);
-	hud_text(9, ix + 17, cy, up, sel ? hc.white : hc.dim, HL, iw - 17 - stw - 4);
+	if (!kraken) {
+		const char *ab = i ? "B" : "A";
+		if (tx || rx || sel)
+			hu_tag(ix, cy - 5, 13, 11, ab, edge, 0, tx ? hc.white : hc.ink);
+		else
+			hu_tag(ix, cy - 5, 13, 11, ab, 0, hc.dim, hc.dim);
+		dual_name(s, i, buf, sizeof buf);
+		hud_upper(up, sizeof up, buf);
+		int stw = hud_text(9, ix + iw, cy, tx ? "TX" : rx ? "RX" : HUD_ES("STBY", "ESP"), tx ? hc.tx : rx ? hc.rx : hc.dim, HR, 40);
+		hud_text(9, ix + 17, cy, up, sel ? hc.white : hc.dim, HL, iw - 17 - stw - 4);
+	}
 	int mw = 34, tw = iw - mw - 3;
+#if CONFIG_UI_KRAKEN
+	if (kraken && !rx) {
+		kr_s_pane(v, s, i, y, ph, "", "", buf, sizeof buf);
+		return;
+	}
+#endif
 	if (rx) {
 		bool more;
 		gfx_text_alt(p->caller, 0, plain, sizeof plain, &more);
@@ -53,6 +77,12 @@ static __attribute__((noinline)) void hsm_pane(const radio_view_t *v, const ui_s
 				str_copy(name, sizeof name, n2);
 			hud_alias_fill(src, call, sizeof call, name, sizeof name, loc, sizeof loc);
 		}
+#if CONFIG_UI_KRAKEN
+		if (kraken) {
+			kr_s_pane(v, s, i, y, ph, call, loc[0] ? loc : name, buf, sizeof buf);
+			return;
+		}
+#endif
 		hud_text(14, ix, y + 22, call, hc.rx, HL, tw);
 		if (loc[0]) {
 			hu_chev(ix, y + ph - 9, 4, hc.amber);
@@ -136,6 +166,13 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 	bool rxing = v->state == RS_RX || (v->monitor && analog);
 	hud_clear();
 	hud_strip(v, s);
+#if CONFIG_UI_KRAKEN
+	if (kr_on()) {
+		kr_s_single(v, s, call, name, loc, l1, live, up, sizeof up, fl, sizeof fl);
+		hud_keys(s, HUD_ES("MENU", "MEN\xDA"), hud_wx_key(v) ? "WIRES-X" : "");
+		return;
+	}
+#endif
 
 	int x0 = HUD_PAD, ww = w - 2 * HUD_PAD, y0 = HUD_BODY_Y, wh = 72;
 	color_t edge = tx ? hc.tx : rxing ? hc.rx : hc.amber;
@@ -270,6 +307,12 @@ static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 		hud_popup_unknown(s);
 		return;
 	}
+#if CONFIG_UI_KRAKEN
+	if (kr_on()) {
+		kr_s_popup(s);
+		return;
+	}
+#endif
 	int w = gfx_width();
 	int x0 = HUD_PAD, bw = w - 2 * HUD_PAD, y0 = HUD_BODY_Y, h = HUD_BAR_Y - 2 - y0;
 	gfx_fill(0, y0 - 1, w, h + 2, hc.bg);

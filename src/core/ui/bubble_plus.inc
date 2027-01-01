@@ -89,7 +89,9 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 {
 	ui_strip_draws++;
 	int w = gfx_width(), y = HUD_PAD, h = HUD_STRIP_H, cy = y + h / 2;
-	cu_bubble(HUD_PAD, y, w - 2 * HUD_PAD, h, 5, CU_BOX);
+	color_t face = kr_on() ? CU_BG : CU_BOX;
+	if (!kr_on())
+		cu_bubble(HUD_PAD, y, w - 2 * HUD_PAD, h, 5, CU_BOX);
 	radio_state_t st = v->state;
 	if (st == RS_IDLE && v->monitor && v->ch.mode != RADIO_MODE_DMR)
 		st = RS_RX;
@@ -100,10 +102,14 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 #endif
 	const char *word = tx ? "TX" : rx ? "RX" : st == RS_TX_DENIED ? HUD_ES("NO TX", "SIN TX") : s->scanning ? HUD_ES("SCAN", "SCAN") : HUD_ES("IDLE", "LIBRE");
 	int px = HUD_PAD + 3;
-	if (tx || rx)
+	if ((tx || rx) && kr_on())
+		cu_bubble(px, y + 1, 34, h - 2, 5, tx ? CU_TXC : CU_RXC);
+	else if (tx || rx)
 		cu_bubble_fill(px, y + 2, 34, h - 4, (h - 4) / 2, tx ? CU_TXC : CU_RXC);
+	else if (kr_on())
+		cu_bubble_outline(px, y + 1, 34, h - 2, 5, 1, CU_LINE, face);
 	else
-		cu_bubble_outline(px, y + 2, 34, h - 4, (h - 4) / 2, 1, CU_TAN, CU_BOX);
+		cu_bubble_outline(px, y + 2, 34, h - 4, (h - 4) / 2, 1, CU_TAN, face);
 	cu_text_px(11, px + 17, cy, word, tx || rx ? CU_INK : CU_TAN, CU_CENTER, 34);	// 26 cut "IDLE" to "ID.."
 	int rx0 = w - HUD_PAD - 4;
 	if (!s->no_battery) {
@@ -116,7 +122,7 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 		uint8_t low = s->low_batt_pct ? s->low_batt_pct : 15;
 		color_t bc = s->battery_pct <= low ? CU_SEL : CU_TAN;
 		rx0 -= 15;
-		cu_bubble_outline(rx0, cy - 4, 13, 8, 2, 1, bc, CU_BOX);
+		cu_bubble_outline(rx0, cy - 4, 13, 8, 2, 1, bc, face);
 		gfx_fill(rx0 + 13, cy - 2, 1, 4, bc);
 		int fw = 9 * s->battery_pct / 100;
 		if (fw > 0)
@@ -140,6 +146,19 @@ static void bub_bar_small(const ui_state_t *s, const char *left, const char *rig
 		cu_text_px(13, w / 2, cy, s->toast, CU_INK, CU_CENTER, w - 10);
 		return;
 	}
+#if CONFIG_UI_KRAKEN
+	if (kr_on()) {	// the left key a filled pill, the right one a card
+		if (left != NULL && left[0]) {
+			cu_bubble(HUD_PAD, y, 56, h, h / 2, CU_SEL);
+			cu_text_px(13, HUD_PAD + 28, cy, left, CU_INK, CU_CENTER, 50);
+		}
+		if (right != NULL && right[0]) {
+			cu_bubble_outline(w - HUD_PAD - 56, y, 56, h, h / 2, 1, CU_LINE, CU_BOX);
+			cu_text_px(13, w - HUD_PAD - 28, cy, right, CU_TAN, CU_CENTER, 50);
+		}
+		return;
+	}
+#endif
 	cu_bubble(HUD_PAD, y, w - 2 * HUD_PAD, h, 5, CU_BOX);
 	if (left != NULL && left[0])
 		cu_text_px(13, HUD_PAD + 6, cy, left, CU_TAN, CU_LEFT, w / 2 - 8);

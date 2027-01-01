@@ -1346,10 +1346,10 @@ index b37b0ce..f9a014f 100644
 +# Capsule+: the TCP connections in main RAM; the CCM holds the task stacks and the radio core
 +MCU_DEFS   += '-DTCP_CONNS_SECTION='
 diff --git a/boards/dm1701/config.mk b/boards/dm1701/config.mk
-index 100dde8..40faa10 100644
+index 100dde8..4bc1d37 100644
 --- a/boards/dm1701/config.mk
 +++ b/boards/dm1701/config.mk
-@@ -9,6 +9,28 @@ CONFIG_DISPLAY_INSET ?= 5
+@@ -9,6 +9,29 @@ CONFIG_DISPLAY_INSET ?= 5
  CONFIG_DISPLAY_INSET_TOP ?= 0
  CONFIG_DISPLAY_INSET_BOTTOM ?= 0
  # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
@@ -1367,6 +1367,7 @@ index 100dde8..40faa10 100644
 +CONFIG_SNMP ?= n
 +# Capsule+: the Bubble look as a Visual style, in the small screens' layouts and Saira faces
 +CONFIG_UI_BUBBLE ?= y
++CONFIG_UI_KRAKEN ?= y
 +# Capsule+: System Fusion, M17 and D-STAR (from Capsule) are DM-32UV only for now. They run on the radio's physical
 +# layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
 +CONFIG_YSF ?= n
@@ -1378,7 +1379,7 @@ index 100dde8..40faa10 100644
  # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
  CONFIG_APRS_IGATE ?= n
  MAXIMAL_VARS := LTO=1
-@@ -33,3 +55,12 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
+@@ -33,3 +56,12 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
  # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
  BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
  BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
@@ -2551,13 +2552,14 @@ index 47830b4..be6197f 100644
  
  # One band per radio, a build choice (board.mk BAND). The first value is the default build; ci and the release
 diff --git a/boards/md380/config.mk b/boards/md380/config.mk
-index 6b3ee3e..adae4a3 100644
+index 6b3ee3e..8f6a6d8 100644
 --- a/boards/md380/config.mk
 +++ b/boards/md380/config.mk
-@@ -22,6 +22,14 @@ CONFIG_NET_APRSIS ?= n
+@@ -22,6 +22,15 @@ CONFIG_NET_APRSIS ?= n
  CONFIG_SNMP ?= n
  # Capsule+: the Bubble look as a Visual style, in the small screens' layouts and Saira faces
  CONFIG_UI_BUBBLE ?= y
++CONFIG_UI_KRAKEN ?= y
 +# Capsule+: System Fusion, M17 and D-STAR (from Capsule) are DM-32UV only for now. They run on the radio's physical
 +# layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
 +CONFIG_YSF ?= n
@@ -2569,7 +2571,7 @@ index 6b3ee3e..adae4a3 100644
  # The FM TX tones (roger beep, 1750 Hz burst), DTMF and APRS AFSK need a TX tone path through the HR_C5000 or the PC7 PWM:
  # not written
  CONFIG_FM_TX_TONES ?= n
-@@ -73,9 +81,12 @@ BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and
+@@ -73,9 +82,12 @@ BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and
  # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
  BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
  BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
@@ -3438,13 +3440,14 @@ index 4daeec5..5d36210 100644
 +# Capsule+: the TCP connections in main RAM; the CCM holds the task stacks and the radio core
 +MCU_DEFS   += '-DTCP_CONNS_SECTION='
 diff --git a/boards/mduv380/config.mk b/boards/mduv380/config.mk
-index 5e4278a..2ad34a2 100644
+index 5e4278a..5171fb5 100644
 --- a/boards/mduv380/config.mk
 +++ b/boards/mduv380/config.mk
-@@ -23,6 +23,14 @@ CONFIG_NET_APRSIS ?= n
+@@ -23,6 +23,15 @@ CONFIG_NET_APRSIS ?= n
  CONFIG_SNMP ?= n
  # Capsule+: the Bubble look as a Visual style, in the small screens' layouts and Saira faces
  CONFIG_UI_BUBBLE ?= y
++CONFIG_UI_KRAKEN ?= y
 +# Capsule+: System Fusion, M17 and D-STAR (from Capsule) are DM-32UV only for now. They run on the radio's physical
 +# layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
 +CONFIG_YSF ?= n
@@ -3456,7 +3459,7 @@ index 5e4278a..2ad34a2 100644
  # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
  # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
  CONFIG_APRS_IGATE ?= n
-@@ -46,3 +54,12 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
+@@ -46,3 +55,12 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
  # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
  BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
  BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
