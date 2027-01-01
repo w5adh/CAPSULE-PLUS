@@ -260,7 +260,10 @@ static __attribute__((noinline)) void kr_popup(const ui_state_t *s)
 		const char *st = fl_state(hp.src);
 		const char *land = st != NULL ? st : fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : HUD_ES("LOCATION", "UBICACI\xD3N");
 		cu_text(L->tiny, tx0, y + 121, land, ink, CU_LEFT, iw);
-		kr_two_lines(31, tx0, y + 143, 26, hp.loc[0] ? hp.loc : HUD_ES("NOT KNOWN", "DESCONOCIDA"), ink, iw);
+		// a town too long for one line goes smaller, so its second line clears the talkgroup
+		const char *loc = hp.loc[0] ? hp.loc : HUD_ES("NOT KNOWN", "DESCONOCIDA");
+		bool wide = cu_sw(&cu_saira[cu_face(31)], loc) > iw;
+		kr_two_lines(wide ? 22 : 31, tx0, y + (wide ? 140 : 143), 21, loc, ink, iw);
 	}
 	// the talkgroup at the card's foot
 	hud_upper(up, sizeof hud_wb, hp.tg);
