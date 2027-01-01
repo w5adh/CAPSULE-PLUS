@@ -1346,10 +1346,10 @@ index b37b0ce..f9a014f 100644
 +# Capsule+: the TCP connections in main RAM; the CCM holds the task stacks and the radio core
 +MCU_DEFS   += '-DTCP_CONNS_SECTION='
 diff --git a/boards/dm1701/config.mk b/boards/dm1701/config.mk
-index 100dde8..4bc1d37 100644
+index 100dde8..8c03c84 100644
 --- a/boards/dm1701/config.mk
 +++ b/boards/dm1701/config.mk
-@@ -9,6 +9,29 @@ CONFIG_DISPLAY_INSET ?= 5
+@@ -9,6 +9,30 @@ CONFIG_DISPLAY_INSET ?= 5
  CONFIG_DISPLAY_INSET_TOP ?= 0
  CONFIG_DISPLAY_INSET_BOTTOM ?= 0
  # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
@@ -1368,6 +1368,7 @@ index 100dde8..4bc1d37 100644
 +# Capsule+: the Bubble look as a Visual style, in the small screens' layouts and Saira faces
 +CONFIG_UI_BUBBLE ?= y
 +CONFIG_UI_KRAKEN ?= y
++CONFIG_UI_KRAKEN_SMALL ?= y
 +# Capsule+: System Fusion, M17 and D-STAR (from Capsule) are DM-32UV only for now. They run on the radio's physical
 +# layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
 +CONFIG_YSF ?= n
@@ -1379,7 +1380,7 @@ index 100dde8..4bc1d37 100644
  # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
  CONFIG_APRS_IGATE ?= n
  MAXIMAL_VARS := LTO=1
-@@ -33,3 +56,12 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
+@@ -33,3 +57,12 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
  # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
  BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
  BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
@@ -2552,14 +2553,15 @@ index 47830b4..be6197f 100644
  
  # One band per radio, a build choice (board.mk BAND). The first value is the default build; ci and the release
 diff --git a/boards/md380/config.mk b/boards/md380/config.mk
-index 6b3ee3e..8f6a6d8 100644
+index 6b3ee3e..d14d541 100644
 --- a/boards/md380/config.mk
 +++ b/boards/md380/config.mk
-@@ -22,6 +22,15 @@ CONFIG_NET_APRSIS ?= n
+@@ -22,6 +22,16 @@ CONFIG_NET_APRSIS ?= n
  CONFIG_SNMP ?= n
  # Capsule+: the Bubble look as a Visual style, in the small screens' layouts and Saira faces
  CONFIG_UI_BUBBLE ?= y
 +CONFIG_UI_KRAKEN ?= y
++CONFIG_UI_KRAKEN_SMALL ?= y
 +# Capsule+: System Fusion, M17 and D-STAR (from Capsule) are DM-32UV only for now. They run on the radio's physical
 +# layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
 +CONFIG_YSF ?= n
@@ -2571,7 +2573,7 @@ index 6b3ee3e..8f6a6d8 100644
  # The FM TX tones (roger beep, 1750 Hz burst), DTMF and APRS AFSK need a TX tone path through the HR_C5000 or the PC7 PWM:
  # not written
  CONFIG_FM_TX_TONES ?= n
-@@ -73,9 +82,12 @@ BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and
+@@ -73,9 +83,12 @@ BOARD_NOT_WRITTEN += RX_EXT	# no receive range in its chip documents (a PLL and
  # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
  BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
  BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
@@ -3440,14 +3442,15 @@ index 4daeec5..5d36210 100644
 +# Capsule+: the TCP connections in main RAM; the CCM holds the task stacks and the radio core
 +MCU_DEFS   += '-DTCP_CONNS_SECTION='
 diff --git a/boards/mduv380/config.mk b/boards/mduv380/config.mk
-index 5e4278a..5171fb5 100644
+index 5e4278a..3cfaed1 100644
 --- a/boards/mduv380/config.mk
 +++ b/boards/mduv380/config.mk
-@@ -23,6 +23,15 @@ CONFIG_NET_APRSIS ?= n
+@@ -23,6 +23,16 @@ CONFIG_NET_APRSIS ?= n
  CONFIG_SNMP ?= n
  # Capsule+: the Bubble look as a Visual style, in the small screens' layouts and Saira faces
  CONFIG_UI_BUBBLE ?= y
 +CONFIG_UI_KRAKEN ?= y
++CONFIG_UI_KRAKEN_SMALL ?= y
 +# Capsule+: System Fusion, M17 and D-STAR (from Capsule) are DM-32UV only for now. They run on the radio's physical
 +# layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
 +CONFIG_YSF ?= n
@@ -3459,7 +3462,7 @@ index 5e4278a..5171fb5 100644
  # APRS receive takes the HR_C6000's FM receive audio from the I2S stream (docs/spec/aprs.md 5.3). The iGate (RF to
  # APRS-IS through tools/aprs_gate.py, 1.9 KB) is off by default
  CONFIG_APRS_IGATE ?= n
-@@ -46,3 +55,12 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
+@@ -46,3 +56,12 @@ BOARD_UNSUPPORTED += FAULT_TRACE	# needs a host UART: the host port is USB, and
  # there is no room for a 16 px line, and the CJK face must not be built in (docs/build-config.md)
  BOARD_UNSUPPORTED += LANG_ZH	# a Chinese line needs 16 px; this layout draws its words in a smaller font
  BOARD_UNSUPPORTED += LANG_DEFAULT_ZH	# needs LANG_ZH
@@ -3558,7 +3561,7 @@ index 3678223..5c92054 100644
  
  // The volume knob switch cuts the battery sense line: a few low readings in a row mean the user switched off
 diff --git a/config/features.mk b/config/features.mk
-index 9e5b777..5827e37 100644
+index 9e5b777..e47c689 100644
 --- a/config/features.mk
 +++ b/config/features.mk
 @@ -1,5 +1,7 @@
@@ -3592,12 +3595,14 @@ index 9e5b777..5827e37 100644
  # IP over DMR packet data through a network link to the host: the USB network adapter or PPP on the serial host port
  # (needs DMR and USB_NETWORK or NET_PPP; core/hostlink/hostlink_net.c)
  CONFIG_DMR_IP_GATEWAY ?= $(if $(and $(filter y,$(CONFIG_DMR)),$(filter y,$(CONFIG_USB_NETWORK) $(CONFIG_NET_PPP))),y,n)
-@@ -173,8 +180,14 @@ CONFIG_FONT_BIG ?= n
+@@ -173,8 +180,16 @@ CONFIG_FONT_BIG ?= n
  CONFIG_SATELLITE_TLE ?= n
  # Capsule+: Capsule's Bubble look as a Visual style (Settings > Display), with its Saira font (about 75 KB)
  CONFIG_UI_BUBBLE ?= n
 +# Capsule+: the Kraken style (kraken_ui.inc), drawn with the Bubble look's lettering; needs UI_BUBBLE and a 240x320 screen
 +CONFIG_UI_KRAKEN ?= n
++# Capsule+: Kraken's layouts for the 160 x 128 radios (only they carry them; the DM-32 has no flash to spare)
++CONFIG_UI_KRAKEN_SMALL ?= n
  
  CONFIG_LANG_ES ?= y
 +# Spanish in place of English (no Language choice): the radio's text compiled in Spanish, the English where a string
@@ -3607,7 +3612,7 @@ index 9e5b777..5827e37 100644
  # Italian on the radio (core/ui/lang/it.po): off by default, listed dimmed; the web flasher offers it to Italian
  # browsers. About 17 KB with Spanish on
  CONFIG_LANG_IT ?= n
-@@ -195,8 +208,10 @@ CONFIG_LANG_DEFAULT_ZH ?= n
+@@ -195,8 +210,10 @@ CONFIG_LANG_DEFAULT_ZH ?= n
  # color screen settings: theme, highlight color, filled status bar (off: the dark theme only; for radios whose only
  # screen is monochrome)
  CONFIG_UI_COLOR ?= y
@@ -3618,7 +3623,7 @@ index 9e5b777..5827e37 100644
  # channel / zone scan, VFO band scan, dual watch, nuisance delete (docs/spec/radio-features.md)
  CONFIG_SCAN ?= y
  # the dual watch screens: two channels on Home, which one PTT uses and which one a call came in on; the radio core's
-@@ -221,12 +236,19 @@ CONFIG_VOLUME_BAR ?= y
+@@ -221,12 +238,19 @@ CONFIG_VOLUME_BAR ?= y
  CONFIG_CONTACT_EDIT ?= $(if $(and $(filter y,$(CONFIG_CHANNEL_EDIT)),$(filter y,$(CONFIG_DMR))),y,n)
  # beeps and alert tones as PCM through the speaker (needs the board's PCM audio, which some radios have only with DMR)
  CONFIG_BEEP ?= y
@@ -3638,7 +3643,7 @@ index 9e5b777..5827e37 100644
  # reference oscillator trim: Settings > Advanced > Freq trim moves receive and transmit together (needs the board's
  # hal_radio_t.ref_trim; docs/spec/radio-features.md 6.1)
  CONFIG_REF_TRIM ?= y
-@@ -246,9 +268,14 @@ CONFIG_AM_RX ?= $(CONFIG_FM)
+@@ -246,9 +270,14 @@ CONFIG_AM_RX ?= $(CONFIG_FM)
  # broadcast FM receive: FM channels and the VFO in the broadcast receiver's range play on that second receiver
  # chip, receive only (board.bcast, CAP_BCAST_FM; docs/spec/airband-and-broadcast.md). Off where there is none
  CONFIG_BCAST_FM ?= y
@@ -3653,7 +3658,7 @@ index 9e5b777..5827e37 100644
  # audio path probe: debug link command 0x10 to read / write the audio chip's registers and watch the PCM stream's
  # levels, for the USB audio feasibility tests on the bench (docs/spec/hardware-dm1701.md 21.3; needs DEBUGLINK and DMR, whose
  # PCM stream it borrows). A diagnostic, never for a release
-@@ -309,13 +336,39 @@ CONFIG_P25 ?= $(CONFIG_DMR)
+@@ -309,13 +338,39 @@ CONFIG_P25 ?= $(CONFIG_DMR)
  # on the air interface, and the NXDN channel mode. Voice frames go to and from the vocoder the board already hosts for
  # DMR, through the DMR voice path; nothing of the vocoder is in it. Needs DMR
  CONFIG_NXDN ?= $(CONFIG_DMR)
@@ -3698,7 +3703,7 @@ index 9e5b777..5827e37 100644
  # diagnostics: debug link commands that open an air interface session and move raw symbols, for bench tests (needs an
  # air-framed mode such as P25 or NXDN, and DEBUGLINK; docs/spec/debuglink.md)
  CONFIG_AIR_RAW ?= n
-@@ -326,17 +379,26 @@ CONFIG_P25_TRUNK ?= $(CONFIG_P25)
+@@ -326,17 +381,26 @@ CONFIG_P25_TRUNK ?= $(CONFIG_P25)
  # the GPS status screen: satellites on a sky plot and signal bars, fix quality, grid locator (core/position/nmea_sky.c,
  # core/ui/ui_gps.c, docs/spec/position.md 3). Needs GPS; off, Tools > Position is a page of text
  CONFIG_GPS_SKY ?= $(CONFIG_GPS)
@@ -3730,7 +3735,7 @@ index 9e5b777..5827e37 100644
  # The 9x18 font is drawn only in the 220 px and wider display class (core/ui/ui_screens.c), so a narrower panel can't
  # use FONT_BIG: ci's maximal configuration leaves it off and the feature matrix shows it unsupported, with no line in
  # the board's config.mk (tools/boards.py reads this reason too)
-@@ -344,14 +406,62 @@ ifneq ($(shell test "0$(PANEL_W)" -ge 220 && echo y),y)
+@@ -344,14 +408,63 @@ ifneq ($(shell test "0$(PANEL_W)" -ge 220 && echo y),y)
  BOARD_UNSUPPORTED += FONT_BIG	# the 9x18 font is drawn only on panels 220 px and wider
  endif
  
@@ -3756,6 +3761,7 @@ index 9e5b777..5827e37 100644
 +FEATURES += SATELLITE_TLE
 +FEATURES += UI_BUBBLE
 +FEATURES += UI_KRAKEN
++FEATURES += UI_KRAKEN_SMALL
 +
 +# The MMDVM hotspot as an M17 modem (CONFIG_HOTSPOT_M17, set with the derived switches above)
 +FEATURES += HOTSPOT_M17
@@ -3794,7 +3800,7 @@ index 9e5b777..5827e37 100644
  $(if $(and $(call feature_on,LANG_DEFAULT_ES),$(if $(call feature_on,LANG_ES),,x)),$(error CONFIG_LANG_DEFAULT_ES=y needs CONFIG_LANG_ES=y))
  $(if $(and $(call feature_on,LANG_DEFAULT_IT),$(if $(call feature_on,LANG_IT),,x)),$(error CONFIG_LANG_DEFAULT_IT=y needs CONFIG_LANG_IT=y))
  $(if $(and $(call feature_on,LANG_DEFAULT_FR),$(if $(call feature_on,LANG_FR),,x)),$(error CONFIG_LANG_DEFAULT_FR=y needs CONFIG_LANG_FR=y))
-@@ -394,10 +504,19 @@ ifneq ($(call feature_on,HOTSPOT_SPLIT),)
+@@ -394,10 +507,19 @@ ifneq ($(call feature_on,HOTSPOT_SPLIT),)
      $(error CONFIG_HOTSPOT_SPLIT=y needs CONFIG_HOTSPOT=y)
    endif
  endif
@@ -3815,7 +3821,7 @@ index 9e5b777..5827e37 100644
  $(if $(and $(call feature_on,AIR_RAW),$(if $(call feature_on,DEBUGLINK),,x)),$(error CONFIG_AIR_RAW=y needs CONFIG_DEBUGLINK=y))
  ifneq ($(call feature_on,DEBUGLINK),)
    ifeq ($(call feature_on,HOSTLINK),)
-@@ -486,6 +605,11 @@ ifneq ($(call feature_on,VFO_DMR),)
+@@ -486,6 +608,11 @@ ifneq ($(call feature_on,VFO_DMR),)
      $(error CONFIG_VFO_DMR=y needs CONFIG_DMR=y)
    endif
  endif
@@ -3827,7 +3833,7 @@ index 9e5b777..5827e37 100644
  $(foreach f,FM_TX_TONES DTMF VOX BATTERY_SAVE AM_RX APRS_AFSK,$(if $(and $(call feature_on,$(f)),$(if $(call feature_on,FM),,x)),$(error CONFIG_$(f)=y needs CONFIG_FM=y)))
  ifneq ($(call feature_on,AUDIO_PROBE),)
    ifeq ($(call feature_on,DEBUGLINK)$(call feature_on,DMR),yy)
-@@ -530,6 +654,11 @@ ifneq ($(call feature_on,GPS_SKY),)
+@@ -530,6 +657,11 @@ ifneq ($(call feature_on,GPS_SKY),)
      $(error CONFIG_GPS_SKY=y needs CONFIG_GPS=y)
    endif
  endif
@@ -17635,7 +17641,7 @@ index 390c81f..c7ab78c 100644
  
  typedef struct {
 diff --git a/core/config.h b/core/config.h
-index 7f1c7fd..550db26 100644
+index 7f1c7fd..dbbaaed 100644
 --- a/core/config.h
 +++ b/core/config.h
 @@ -1,5 +1,7 @@
@@ -17679,12 +17685,15 @@ index 7f1c7fd..550db26 100644
  #ifndef CONFIG_VOICE_CAPTURE
  #define CONFIG_VOICE_CAPTURE		0
  #endif
-@@ -142,12 +160,18 @@
+@@ -142,12 +160,21 @@
  #ifndef CONFIG_UI_BUBBLE
  #define CONFIG_UI_BUBBLE		0
  #endif
 +#ifndef CONFIG_UI_KRAKEN
 +#define CONFIG_UI_KRAKEN		0
++#endif
++#ifndef CONFIG_UI_KRAKEN_SMALL
++#define CONFIG_UI_KRAKEN_SMALL	0
 +#endif
  #ifndef CONFIG_SATELLITE_TLE
  #define CONFIG_SATELLITE_TLE		0
@@ -17698,7 +17707,7 @@ index 7f1c7fd..550db26 100644
  #ifndef CONFIG_CPS_OPENFW
  #define CONFIG_CPS_OPENFW		CONFIG_HOSTLINK
  #endif
-@@ -194,6 +218,10 @@
+@@ -194,6 +221,10 @@
  #define CONFIG_LANG_ZH			0
  #endif
  #define CONFIG_LANG_ANY			(CONFIG_LANG_ES || CONFIG_LANG_IT || CONFIG_LANG_FR || CONFIG_LANG_ZH)
@@ -17709,7 +17718,7 @@ index 7f1c7fd..550db26 100644
  // The language the radio starts in until the user picks one (CONFIG_LANG_DEFAULT_<CODE>, needs its CONFIG_LANG_<CODE>):
  // all 0 = English
  #ifndef CONFIG_LANG_DEFAULT_ES
-@@ -211,6 +239,9 @@
+@@ -211,6 +242,9 @@
  #ifndef CONFIG_UI_COLOR
  #define CONFIG_UI_COLOR			1
  #endif
@@ -17719,7 +17728,7 @@ index 7f1c7fd..550db26 100644
  #ifndef CONFIG_UI_SETTINGS
  #define CONFIG_UI_SETTINGS		1
  #endif
-@@ -244,6 +275,15 @@
+@@ -244,6 +278,15 @@
  #ifndef CONFIG_BEEP
  #define CONFIG_BEEP			1
  #endif
@@ -17735,7 +17744,7 @@ index 7f1c7fd..550db26 100644
  #ifndef CONFIG_FM_TX_TONES
  #define CONFIG_FM_TX_TONES		CONFIG_FM
  #endif
-@@ -253,6 +293,9 @@
+@@ -253,6 +296,9 @@
  #ifndef CONFIG_VOX
  #define CONFIG_VOX			CONFIG_FM
  #endif
@@ -17745,7 +17754,7 @@ index 7f1c7fd..550db26 100644
  #ifndef CONFIG_REF_TRIM
  #define CONFIG_REF_TRIM			1
  #endif
-@@ -298,6 +341,9 @@
+@@ -298,6 +344,9 @@
  #ifndef CONFIG_RX_EXT
  #define CONFIG_RX_EXT			1
  #endif
@@ -17755,7 +17764,7 @@ index 7f1c7fd..550db26 100644
  #ifndef CONFIG_APRS
  #define CONFIG_APRS			CONFIG_FM
  #endif
-@@ -326,8 +372,42 @@
+@@ -326,8 +375,42 @@
  #ifndef CONFIG_NXDN
  #define CONFIG_NXDN			0
  #endif
@@ -17799,7 +17808,7 @@ index 7f1c7fd..550db26 100644
  #endif
  // P25 trunked: the codec of its systems and channels (docs/spec/p25-codeplug.md 3), the control channel decoded, voice
  // channel grants followed and, where the system allows it, registration and transmit on a grant (core/p25/p25_follow.c)
-@@ -341,24 +421,33 @@
+@@ -341,24 +424,33 @@
  #define CONFIG_IMBE			CONFIG_P25
  #endif
  #ifndef CONFIG_MBE
@@ -17835,7 +17844,7 @@ index 7f1c7fd..550db26 100644
  
  // Large state that only the CPU touches (never a DMA buffer) can go in RAM the board keeps for that, the STM32F4's
  // CCM: faster, and off the bus the DMA uses. RFOUNDRY_CPU_RAM is zeroed at start-up like .bss; RFOUNDRY_CPU_RAM_NOINIT isn't
-@@ -412,6 +501,9 @@
+@@ -412,6 +504,9 @@
  #define CONFIG_DISPLAY_INSET_RIGHT	0
  #endif
  
@@ -17845,7 +17854,7 @@ index 7f1c7fd..550db26 100644
  #if CONFIG_SUBTONE && !CONFIG_FM
  #error "CONFIG_SUBTONE needs CONFIG_FM"
  #endif
-@@ -428,6 +520,10 @@
+@@ -428,6 +523,10 @@
  #if CONFIG_DMR_TRUNK_GW && !CONFIG_DMR_TRUNK_TX
  #error "CONFIG_DMR_TRUNK_GW needs CONFIG_DMR_TRUNK_TX"
  #endif
@@ -17856,7 +17865,7 @@ index 7f1c7fd..550db26 100644
  #if CONFIG_VOICE_CAPTURE && !CONFIG_DMR
  #error "CONFIG_VOICE_CAPTURE needs CONFIG_DMR"
  #endif
-@@ -465,7 +561,13 @@
+@@ -465,7 +564,13 @@
  #error "CONFIG_NET_PPP needs CONFIG_HOSTLINK and CONFIG_DMR_IP_GATEWAY"
  #endif
  #if CONFIG_AIR_RAW && !CONFIG_AIR
@@ -17871,7 +17880,7 @@ index 7f1c7fd..550db26 100644
  #endif
  #if CONFIG_AIR_RAW && !CONFIG_DEBUGLINK
  #error "CONFIG_AIR_RAW needs CONFIG_DEBUGLINK"
-@@ -530,12 +632,30 @@
+@@ -530,12 +635,30 @@
  #if CONFIG_GPS_SKY && !CONFIG_GPS
  #error "CONFIG_GPS_SKY needs CONFIG_GPS"
  #endif

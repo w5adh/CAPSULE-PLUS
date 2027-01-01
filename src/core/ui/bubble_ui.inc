@@ -49,7 +49,7 @@
 // The Kraken style (kraken_ui.inc): Bubble's machinery in its own colors and shapes
 static bool kr_on(void)
 {
-	return ui_style >= UI_STYLE_KRAKEN && ui_style < UI_STYLE_COUNT && (gfx_height() >= 300 || hud_small());
+	return ui_style >= UI_STYLE_KRAKEN && ui_style < UI_STYLE_COUNT && (gfx_height() >= 300 || (CONFIG_UI_KRAKEN_SMALL && hud_small()));
 }
 #else
 #define kr_on()	false

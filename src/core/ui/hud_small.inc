@@ -12,7 +12,7 @@ static void hsm_segs(int x, int y, int lvl, color_t on)
 		gfx_fill(x + i * 4, y, 3, 5, i < lvl ? on : hc.line);
 }
 
-#if CONFIG_UI_KRAKEN
+#if CONFIG_UI_KRAKEN_SMALL
 // kraken_ui.inc
 static __attribute__((noinline)) void kr_s_single(const radio_view_t *v, const ui_state_t *s, const char *call,
 	const char *name, const char *loc, const char *l1, bool live, char *up, size_t upn, char *fl, size_t fln);
@@ -37,7 +37,7 @@ static __attribute__((noinline)) void hsm_pane(const radio_view_t *v, const ui_s
 	bool sel = s->dual.sel == i, tx = sel && v->state == RS_TX, rx = !tx && p->rx;
 	color_t edge = tx ? hc.tx : rx ? hc.rx : sel ? hc.amber : hc.line;
 	bool kraken = false;
-#if CONFIG_UI_KRAKEN
+#if CONFIG_UI_KRAKEN_SMALL
 	kraken = kr_on();
 #endif
 	if (!kraken)
@@ -57,7 +57,7 @@ static __attribute__((noinline)) void hsm_pane(const radio_view_t *v, const ui_s
 		hud_text(9, ix + 17, cy, up, sel ? hc.white : hc.dim, HL, iw - 17 - stw - 4);
 	}
 	int mw = 34, tw = iw - mw - 3;
-#if CONFIG_UI_KRAKEN
+#if CONFIG_UI_KRAKEN_SMALL
 	if (kraken && !rx) {
 		kr_s_pane(v, s, i, y, ph, "", "", buf, sizeof buf);
 		return;
@@ -77,7 +77,7 @@ static __attribute__((noinline)) void hsm_pane(const radio_view_t *v, const ui_s
 				str_copy(name, sizeof name, n2);
 			hud_alias_fill(src, call, sizeof call, name, sizeof name, loc, sizeof loc);
 		}
-#if CONFIG_UI_KRAKEN
+#if CONFIG_UI_KRAKEN_SMALL
 		if (kraken) {
 			kr_s_pane(v, s, i, y, ph, call, loc[0] ? loc : name, buf, sizeof buf);
 			return;
@@ -166,7 +166,7 @@ static __attribute__((noinline)) void hsm_single(const radio_view_t *v, const ui
 	bool rxing = v->state == RS_RX || (v->monitor && analog);
 	hud_clear();
 	hud_strip(v, s);
-#if CONFIG_UI_KRAKEN
+#if CONFIG_UI_KRAKEN_SMALL
 	if (kr_on()) {
 		kr_s_single(v, s, call, name, loc, l1, live, up, sizeof up, fl, sizeof fl);
 		hud_keys(s, HUD_ES("MENU", "MEN\xDA"), hud_wx_key(v) ? "WIRES-X" : "");
@@ -307,7 +307,7 @@ static __attribute__((noinline)) void hsm_popup(const ui_state_t *s)
 		hud_popup_unknown(s);
 		return;
 	}
-#if CONFIG_UI_KRAKEN
+#if CONFIG_UI_KRAKEN_SMALL
 	if (kr_on()) {
 		kr_s_popup(s);
 		return;

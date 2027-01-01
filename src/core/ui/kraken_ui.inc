@@ -269,6 +269,7 @@ static __attribute__((noinline)) void kr_popup(const ui_state_t *s)
 	hud_keys(s, hp.held ? HUD_ES("FREE", "SOLTAR") : HUD_ES("HOLD", "FIJAR"), HUD_ES("CLOSE", "CERRAR"));
 }
 
+#if CONFIG_UI_KRAKEN_SMALL
 // ---- the small screens (160 x 128: DM-1701, MD-380, MD-UV380) ----------------------------------------------
 // The same cards, cut down. The strip and key bar keep the small screens' sizes; menus, Quick, the Command Center
 // and the scope are hud_small.inc's in Kraken's colors.
@@ -449,5 +450,6 @@ static __attribute__((noinline)) void kr_s_popup(const ui_state_t *s)
 	cu_text_px(11, tx0, end - 5, hud_wb, CU_TAN, CU_LEFT, iw);
 	hud_keys(s, hp.held ? HUD_ES("FREE", "SOLTAR") : HUD_ES("HOLD", "FIJAR"), HUD_ES("CLOSE", "CERRAR"));
 }
+#endif	// CONFIG_UI_KRAKEN_SMALL
 
 #endif	// CONFIG_UI_KRAKEN

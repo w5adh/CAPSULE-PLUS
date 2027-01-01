@@ -89,8 +89,12 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 {
 	ui_strip_draws++;
 	int w = gfx_width(), y = HUD_PAD, h = HUD_STRIP_H, cy = y + h / 2;
-	color_t face = kr_on() ? CU_BG : CU_BOX;
-	if (!kr_on())
+	bool kr = false;
+#if CONFIG_UI_KRAKEN_SMALL
+	kr = kr_on();
+#endif
+	color_t face = kr ? CU_BG : CU_BOX;
+	if (!kr)
 		cu_bubble(HUD_PAD, y, w - 2 * HUD_PAD, h, 5, CU_BOX);
 	radio_state_t st = v->state;
 	if (st == RS_IDLE && v->monitor && v->ch.mode != RADIO_MODE_DMR)
@@ -102,11 +106,11 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
 #endif
 	const char *word = tx ? "TX" : rx ? "RX" : st == RS_TX_DENIED ? HUD_ES("NO TX", "SIN TX") : s->scanning ? HUD_ES("SCAN", "SCAN") : HUD_ES("IDLE", "LIBRE");
 	int px = HUD_PAD + 3;
-	if ((tx || rx) && kr_on())
+	if ((tx || rx) && kr)
 		cu_bubble(px, y + 1, 34, h - 2, 5, tx ? CU_TXC : CU_RXC);
 	else if (tx || rx)
 		cu_bubble_fill(px, y + 2, 34, h - 4, (h - 4) / 2, tx ? CU_TXC : CU_RXC);
-	else if (kr_on())
+	else if (kr)
 		cu_bubble_outline(px, y + 1, 34, h - 2, 5, 1, CU_LINE, face);
 	else
 		cu_bubble_outline(px, y + 2, 34, h - 4, (h - 4) / 2, 1, CU_TAN, face);
@@ -146,7 +150,7 @@ static void bub_bar_small(const ui_state_t *s, const char *left, const char *rig
 		cu_text_px(13, w / 2, cy, s->toast, CU_INK, CU_CENTER, w - 10);
 		return;
 	}
-#if CONFIG_UI_KRAKEN
+#if CONFIG_UI_KRAKEN_SMALL
 	if (kr_on()) {	// the left key a filled pill, the right one a card
 		if (left != NULL && left[0]) {
 			cu_bubble(HUD_PAD, y, 56, h, h / 2, CU_SEL);
