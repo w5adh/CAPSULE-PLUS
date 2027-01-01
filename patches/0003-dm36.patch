@@ -1,5 +1,5 @@
 diff --git a/boards/dm1701/config.mk b/boards/dm1701/config.mk
-index e5c126ac..087e46a9 100644
+index e5c126a..087e46a 100644
 --- a/boards/dm1701/config.mk
 +++ b/boards/dm1701/config.mk
 @@ -23,6 +23,8 @@ CONFIG_NET_APRSIS ?= n
@@ -13,7 +13,7 @@ index e5c126ac..087e46a9 100644
  CONFIG_YSF ?= n
 diff --git a/boards/dm32/audio_route.h b/boards/dm32/audio_route.h
 new file mode 100644
-index 00000000..749689b7
+index 0000000..749689b
 --- /dev/null
 +++ b/boards/dm32/audio_route.h
 @@ -0,0 +1,43 @@
@@ -61,7 +61,7 @@ index 00000000..749689b7
 +
 +#endif
 diff --git a/boards/dm32/board.c b/boards/dm32/board.c
-index 43490377..a537271f 100644
+index 4349037..a537271 100644
 --- a/boards/dm32/board.c
 +++ b/boards/dm32/board.c
 @@ -8,8 +8,11 @@
@@ -231,7 +231,7 @@ index 43490377..a537271f 100644
  #if CONFIG_GPS
 diff --git a/boards/dm32/board_fields.h b/boards/dm32/board_fields.h
 new file mode 100644
-index 00000000..d3d5f23b
+index 0000000..d3d5f23
 --- /dev/null
 +++ b/boards/dm32/board_fields.h
 @@ -0,0 +1,64 @@
@@ -301,7 +301,7 @@ index 00000000..d3d5f23b
 +#endif
 diff --git a/boards/dm32/board_keys.h b/boards/dm32/board_keys.h
 new file mode 100644
-index 00000000..825226c8
+index 0000000..825226c
 --- /dev/null
 +++ b/boards/dm32/board_keys.h
 @@ -0,0 +1,35 @@
@@ -341,7 +341,7 @@ index 00000000..825226c8
 +static const uint8_t home_keys[] = { KEY_LEFT, KEY_RIGHT };
 +static const char *const home_key_names[] = { "P1", "P2" };
 diff --git a/boards/dm32/config.mk b/boards/dm32/config.mk
-index b10cb4d2..b778ac2a 100644
+index b10cb4d..b778ac2 100644
 --- a/boards/dm32/config.mk
 +++ b/boards/dm32/config.mk
 @@ -49,6 +49,7 @@ TCP_CONNS ?= 2
@@ -353,7 +353,7 @@ index b10cb4d2..b778ac2a 100644
  CONFIG_MDC1200 ?= y
  # Capsule+: from Capsule, System Fusion, D-STAR and M17 (Codec 2 voice). Capsule's other extras stay off for room
 diff --git a/boards/dm32/diag_dm32.c b/boards/dm32/diag_dm32.c
-index d2c7f747..8814b793 100644
+index d2c7f74..8814b79 100644
 --- a/boards/dm32/diag_dm32.c
 +++ b/boards/dm32/diag_dm32.c
 @@ -178,10 +178,18 @@ bool dm32_diag_line(uint8_t i, char *buf, uint8_t len)
@@ -377,7 +377,7 @@ index d2c7f747..8814b793 100644
  	case 10: {
  		uint32_t b, ov, un;
 diff --git a/boards/dm32/display_dm32.c b/boards/dm32/display_dm32.c
-index 436736a9..2269ea17 100644
+index 436736a..2269ea1 100644
 --- a/boards/dm32/display_dm32.c
 +++ b/boards/dm32/display_dm32.c
 @@ -8,7 +8,7 @@
@@ -390,7 +390,7 @@ index 436736a9..2269ea17 100644
  #include "hal_time.h"
  #include "display/st7789/st7789.h"
 diff --git a/boards/dm32/dm32.h b/boards/dm32/dm32.h
-index 59c49ffe..a38d2473 100644
+index 59c49ff..a38d247 100644
 --- a/boards/dm32/dm32.h
 +++ b/boards/dm32/dm32.h
 @@ -18,15 +18,18 @@ extern hal_flash_t hrc_flash_spi0;
@@ -428,7 +428,7 @@ index 59c49ffe..a38d2473 100644
  #endif
 +bool dm32_hw_line(uint8_t i, uint8_t *role, char *buf, uint8_t len);
 diff --git a/boards/dm32/input_dm32.c b/boards/dm32/input_dm32.c
-index a2d59d27..1ddb8300 100644
+index a2d59d2..1ddb830 100644
 --- a/boards/dm32/input_dm32.c
 +++ b/boards/dm32/input_dm32.c
 @@ -4,7 +4,7 @@
@@ -489,7 +489,7 @@ index a2d59d27..1ddb8300 100644
 +	*noise_releases = ptt_gate.noise_releases;
 +}
 diff --git a/boards/dm32/pins.h b/boards/dm32/pins.h
-index f9ba6473..ffc39176 100644
+index f9ba647..ffc3917 100644
 --- a/boards/dm32/pins.h
 +++ b/boards/dm32/pins.h
 @@ -4,6 +4,10 @@
@@ -512,7 +512,7 @@ index f9ba6473..ffc39176 100644
  #define PIN_KEY_COL4		0x34
  #define PIN_AMP_EN		0x35	// audio power amplifier, high = on
 diff --git a/boards/dm32/power_dm32.c b/boards/dm32/power_dm32.c
-index 96adba3e..e0aca2fa 100644
+index 96adba3..e0aca2f 100644
 --- a/boards/dm32/power_dm32.c
 +++ b/boards/dm32/power_dm32.c
 @@ -3,23 +3,25 @@
@@ -596,7 +596,7 @@ index 96adba3e..e0aca2fa 100644
  	.latch = latch,
  	.battery_mv = battery_mv,
 diff --git a/boards/dm32/radio_dm32.c b/boards/dm32/radio_dm32.c
-index 18796a3b..c2dc9d57 100644
+index 18796a3..c2dc9d5 100644
 --- a/boards/dm32/radio_dm32.c
 +++ b/boards/dm32/radio_dm32.c
 @@ -8,7 +8,11 @@
@@ -926,7 +926,7 @@ index 18796a3b..c2dc9d57 100644
  	.ref_trim = ref_trim,
 diff --git a/boards/dm36/bands.h b/boards/dm36/bands.h
 new file mode 100644
-index 00000000..e7df5e3b
+index 0000000..e7df5e3
 --- /dev/null
 +++ b/boards/dm36/bands.h
 @@ -0,0 +1,18 @@
@@ -950,7 +950,7 @@ index 00000000..e7df5e3b
 +};
 diff --git a/boards/dm36/board.c b/boards/dm36/board.c
 new file mode 100644
-index 00000000..9ec69b8e
+index 0000000..9ec69b8
 --- /dev/null
 +++ b/boards/dm36/board.c
 @@ -0,0 +1,52 @@
@@ -1008,7 +1008,7 @@ index 00000000..9ec69b8e
 +};
 diff --git a/boards/dm36/board.mk b/boards/dm36/board.mk
 new file mode 100644
-index 00000000..d11660c5
+index 0000000..d11660c
 --- /dev/null
 +++ b/boards/dm36/board.mk
 @@ -0,0 +1,15 @@
@@ -1029,7 +1029,7 @@ index 00000000..d11660c5
 +MCU_DEFS += -DUI_LOGBOOK_MAX=32
 diff --git a/boards/dm36/board.toml b/boards/dm36/board.toml
 new file mode 100644
-index 00000000..163b68bf
+index 0000000..163b68b
 --- /dev/null
 +++ b/boards/dm36/board.toml
 @@ -0,0 +1,116 @@
@@ -1151,10 +1151,10 @@ index 00000000..163b68bf
 +battery_mv = [5500, 8800]
 diff --git a/boards/dm36/config.mk b/boards/dm36/config.mk
 new file mode 100644
-index 00000000..176d8431
+index 0000000..c0be57a
 --- /dev/null
 +++ b/boards/dm36/config.mk
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,23 @@
 +# SPDX-License-Identifier: MIT
 +# Copyright (c) 2026 The RadioFoundry Authors
 +# USRP's 8 kHz 16-bit PCM (128 kbit/s plus headers) doesn't fit the 115200 baud host port, the radio's only IP link
@@ -1175,9 +1175,12 @@ index 00000000..176d8431
 +BOARD_UNSUPPORTED += SPEAKER_SELECT	# one speaker, in the radio
 +BOARD_NOT_WRITTEN += VOX # the board has no microphone level hook
 +BOARD_NOT_WRITTEN += AUDIO_PROBE # the board has no audio tap hook
++
++# Capsule+: Settings > Sound > Digital RX level (with auto gain) for quiet digital voice
++CONFIG_DIGITAL_RX_TRIM ?= y
 diff --git a/boards/dm36/freertos_board.h b/boards/dm36/freertos_board.h
 new file mode 100644
-index 00000000..035d79b6
+index 0000000..035d79b
 --- /dev/null
 +++ b/boards/dm36/freertos_board.h
 @@ -0,0 +1,9 @@
@@ -1192,7 +1195,7 @@ index 00000000..035d79b6
 +#endif
 diff --git a/boards/dm36/io_init.h b/boards/dm36/io_init.h
 new file mode 100644
-index 00000000..8cd6add9
+index 0000000..8cd6add
 --- /dev/null
 +++ b/boards/dm36/io_init.h
 @@ -0,0 +1,24 @@
@@ -1222,7 +1225,7 @@ index 00000000..8cd6add9
 +#endif
 diff --git a/boards/dm36/memory.ld b/boards/dm36/memory.ld
 new file mode 100644
-index 00000000..b60da9b3
+index 0000000..b60da9b
 --- /dev/null
 +++ b/boards/dm36/memory.ld
 @@ -0,0 +1,23 @@
@@ -1251,7 +1254,7 @@ index 00000000..b60da9b3
 +INCLUDE common.ld
 diff --git a/boards/dm36/pins.h b/boards/dm36/pins.h
 new file mode 100644
-index 00000000..36b166d2
+index 0000000..36b166d
 --- /dev/null
 +++ b/boards/dm36/pins.h
 @@ -0,0 +1,68 @@
@@ -1325,7 +1328,7 @@ index 00000000..36b166d2
 +#endif
 diff --git a/boards/dm36/tests/host.mk b/boards/dm36/tests/host.mk
 new file mode 100644
-index 00000000..4dd65230
+index 0000000..4dd6523
 --- /dev/null
 +++ b/boards/dm36/tests/host.mk
 @@ -0,0 +1,25 @@
@@ -1356,7 +1359,7 @@ index 00000000..4dd65230
 +	./receiveControlTest
 diff --git a/boards/dm36/tests/preflashTest.c b/boards/dm36/tests/preflashTest.c
 new file mode 100644
-index 00000000..eb6a8361
+index 0000000..eb6a836
 --- /dev/null
 +++ b/boards/dm36/tests/preflashTest.c
 @@ -0,0 +1,75 @@
@@ -1437,7 +1440,7 @@ index 00000000..eb6a8361
 +}
 diff --git a/boards/dm36/tests/receiveControlTest.c b/boards/dm36/tests/receiveControlTest.c
 new file mode 100644
-index 00000000..3233aa5d
+index 0000000..3233aa5
 --- /dev/null
 +++ b/boards/dm36/tests/receiveControlTest.c
 @@ -0,0 +1,137 @@
@@ -1580,7 +1583,7 @@ index 00000000..3233aa5d
 +}
 diff --git a/boards/dm36/tests/txBandsTest.c b/boards/dm36/tests/txBandsTest.c
 new file mode 100644
-index 00000000..f3f25174
+index 0000000..f3f2517
 --- /dev/null
 +++ b/boards/dm36/tests/txBandsTest.c
 @@ -0,0 +1,59 @@
@@ -1645,7 +1648,7 @@ index 00000000..f3f25174
 +}
 diff --git a/boards/dm36/volume.h b/boards/dm36/volume.h
 new file mode 100644
-index 00000000..a5f376fa
+index 0000000..a5f376f
 --- /dev/null
 +++ b/boards/dm36/volume.h
 @@ -0,0 +1,28 @@
@@ -1678,7 +1681,7 @@ index 00000000..a5f376fa
 +}
 +#endif
 diff --git a/boards/md380/config.mk b/boards/md380/config.mk
-index 7df9ffd6..11b3867e 100644
+index 7df9ffd..11b3867 100644
 --- a/boards/md380/config.mk
 +++ b/boards/md380/config.mk
 @@ -22,6 +22,8 @@ CONFIG_NET_APRSIS ?= n
@@ -1691,7 +1694,7 @@ index 7df9ffd6..11b3867e 100644
  # layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
  CONFIG_YSF ?= n
 diff --git a/boards/mduv380/config.mk b/boards/mduv380/config.mk
-index 4c748c41..cb09d4c2 100644
+index 4c748c4..cb09d4c 100644
 --- a/boards/mduv380/config.mk
 +++ b/boards/mduv380/config.mk
 @@ -23,6 +23,8 @@ CONFIG_NET_APRSIS ?= n
@@ -1704,7 +1707,7 @@ index 4c748c41..cb09d4c2 100644
  # layer mode, whose receive isn't written for the HR_C5000 (the same reason P25 and NXDN are off here)
  CONFIG_YSF ?= n
 diff --git a/config/features.mk b/config/features.mk
-index f75ca078..e47c689c 100644
+index f75ca07..e47c689 100644
 --- a/config/features.mk
 +++ b/config/features.mk
 @@ -180,6 +180,10 @@ CONFIG_FONT_BIG ?= n
@@ -1728,7 +1731,7 @@ index f75ca078..e47c689c 100644
  # The MMDVM hotspot as an M17 modem (CONFIG_HOTSPOT_M17, set with the derived switches above)
  FEATURES += HOTSPOT_M17
 diff --git a/core/config.h b/core/config.h
-index 4fe05c3c..dbbaaeda 100644
+index 4fe05c3..dbbaaed 100644
 --- a/core/config.h
 +++ b/core/config.h
 @@ -160,6 +160,12 @@
@@ -1745,7 +1748,7 @@ index 4fe05c3c..dbbaaeda 100644
  #define CONFIG_SATELLITE_TLE		0
  #endif
 diff --git a/core/radio/radio_sm.c b/core/radio/radio_sm.c
-index 2de91bb4..e2435067 100644
+index 2de91bb..d9ae207 100644
 --- a/core/radio/radio_sm.c
 +++ b/core/radio/radio_sm.c
 @@ -1087,6 +1087,9 @@ static bool tune(radio_sm_t *sm, uint32_t now_ms)
@@ -1758,7 +1761,17 @@ index 2de91bb4..e2435067 100644
  #if CONFIG_AM_RX
  	sm->view.vfo_am = sm->view.vfo && (sm->vfo_am_mask & (1u << sm->view.vfo_index));
  	if (sm->view.vfo)
-@@ -1917,6 +1920,11 @@ static uint8_t tx_check(const radio_sm_t *sm)
+@@ -1889,7 +1892,8 @@ static uint8_t tx_check(const radio_sm_t *sm)
+ 	}
+ #endif
+ 	if ((!CONFIG_AIR_AES || !CONFIG_DMR_PRIVACY) && ch->mode == RADIO_MODE_DMR &&
+-	    (sm->view.vfo ? (ch->vfo_digital & VFO_DIG_DMR_AES128) != 0 : ch->dmr_privacy == CP_DMR_PRIV_AES128)) {
++	    (sm->view.vfo ? (ch->vfo_digital & VFO_DIG_DMR_AES128) != 0 :
++	     ch->dmr_privacy == CP_DMR_PRIV_AES128 || ch->dmr_privacy == CP_DMR_PRIV_AES)) {
+ 		return TXDENY_MODE;
+ 	}
+ 	if (parked(ch)) {
+@@ -1917,6 +1921,11 @@ static uint8_t tx_check(const radio_sm_t *sm)
  	if (!trunk && !board_in_band(tx_hz, true)) {
  		return TXDENY_BAND;
  	}
@@ -1770,8 +1783,19 @@ index 2de91bb4..e2435067 100644
  	if (ch->mode != RADIO_MODE_FM && board_manual_fm_tx_only(tx_hz)) {
  		return TXDENY_MODE;
  	}
+@@ -6839,8 +6848,8 @@ enum { MDC_OFF = 0, MDC_PRE_WAIT, MDC_PRE, MDC_POST };	// radio_sm_t.mdc_phase
+ 
+ // Carrier up this long before the first burst, so the far receiver's squelch is open for it; longer when it also
+ // has to detect our sub-audio tone
+-#define RADIO_MDC_PRETIME_MS		100u
+-#define RADIO_MDC_PRETIME_TONE_MS	300u
++#define RADIO_MDC_PRETIME_MS		350u	// Capsule+: 100 was too short for other radios to catch the ID
++#define RADIO_MDC_PRETIME_TONE_MS	500u
+ #define RADIO_MDC_SEND_MAX_MS		600u	// a burst is 173 ms: a sender still busy by now is stuck
+ // hal_afsk_t level: about 3 kHz peak on a 25 kHz channel, half that on 12.5 kHz
+ #define RADIO_MDC_LEVEL_25K		50u
 diff --git a/core/ui/bubble_plus.inc b/core/ui/bubble_plus.inc
-index 92aacc5e..c4f55459 100644
+index 92aacc5..6baaf98 100644
 --- a/core/ui/bubble_plus.inc
 +++ b/core/ui/bubble_plus.inc
 @@ -89,7 +89,13 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
@@ -1815,6 +1839,15 @@ index 92aacc5e..c4f55459 100644
  		gfx_fill(rx0 + 13, cy - 2, 1, 4, bc);
  		int fw = 9 * s->battery_pct / 100;
  		if (fw > 0)
+@@ -124,7 +134,7 @@ static void bub_strip_small(const radio_view_t *v, const ui_state_t *s)
+ 		rx0 -= 4;
+ 	}
+ 	rx0 -= 12;
+-	uint8_t bars = rssi_bars(v->rssi_dbm);
++	uint8_t bars = rssi_bars(meter_dbm(v->rssi_dbm, v));
+ 	for (int i = 0; i < 4; i++)
+ 		gfx_fill(rx0 + i * 3, cy + 4 - (i + 1) * 2, 2, (i + 1) * 2, i < bars ? CU_TAN : CU_LINE);
+ 	cu_text_px(13, px + 39, cy, mode_word(v), CU_TAN, CU_LEFT, rx0 - 4 - (px + 39));
 @@ -140,6 +150,19 @@ static void bub_bar_small(const ui_state_t *s, const char *left, const char *rig
  		cu_text_px(13, w / 2, cy, s->toast, CU_INK, CU_CENTER, w - 10);
  		return;
@@ -1836,7 +1869,7 @@ index 92aacc5e..c4f55459 100644
  	if (left != NULL && left[0])
  		cu_text_px(13, HUD_PAD + 6, cy, left, CU_TAN, CU_LEFT, w / 2 - 8);
 diff --git a/core/ui/bubble_ui.inc b/core/ui/bubble_ui.inc
-index 3d9d3421..cbd3d57d 100644
+index 3d9d342..1b85d9d 100644
 --- a/core/ui/bubble_ui.inc
 +++ b/core/ui/bubble_ui.inc
 @@ -45,9 +45,19 @@
@@ -1956,6 +1989,15 @@ index 3d9d3421..cbd3d57d 100644
  		cu_text(f, px + pw / 2, cy, word, ink, CU_CENTER, pw);
  	}
  	int x = px + pw + 8;
+@@ -634,7 +697,7 @@ static void cu_strip(const radio_view_t *v, const ui_state_t *s, radio_state_t s
+ 		rx -= 10;
+ 	}
+ 	rx -= 18;
+-	cu_signal(rx, cy, rssi_bars(v->rssi_dbm));
++	cu_signal(rx, cy, rssi_bars(meter_dbm(v->rssi_dbm, v)));
+ 	int room_end = rx - 6;
+ 
+ 	const char *mw = mode != NULL ? mode : mode_word(v);
 @@ -687,6 +750,12 @@ static void cu_bar(const ui_state_t *s, const char *left, const char *mid, const
  		mid = "";
  		right = "LOCKED";
@@ -1999,6 +2041,33 @@ index 3d9d3421..cbd3d57d 100644
  	if (tx && !data) {
  		if (s->tx_ring)	// Settings > Display > Transmit timer ring
  			cu_tx_ring(v, mx, my, mw, mh, 10);
+@@ -1321,7 +1406,7 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
+ 			cu_text(L->small, cx, my + 98, l1, CU_TAN, CU_CENTER, inner);
+ 			cu_text(L->small, cx, my + 122, l2, CU_TAN, CU_CENTER, inner);
+ 		}
+-		cu_meter(cx - CU_METER_W / 2, sq_y, cu_rssi_segments(v->rssi_dbm, true), CU_RXC, CU_DIM);
++		cu_meter(cx - CU_METER_W / 2, sq_y, cu_rssi_segments(meter_dbm(v->rssi_dbm, v), true), CU_RXC, CU_DIM);
+ #if CONFIG_DMR
+ 		if (v->ch.mode == RADIO_MODE_DMR && fl_of(v->dmr.call.src) >= 0)	// the caller's flag, left of the meter
+ 			hud_flag(fl_of(v->dmr.call.src), mx + 14, sq_y - 9, 30, 20);
+@@ -1331,7 +1416,7 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
+ 		cu_text(L->small, cx, my + 88, l1, CU_TAN, CU_CENTER, inner);
+ 		cu_text(L->small, cx, my + 118, fl, cu_acc ? CU_DIM : CU_TAN, CU_CENTER, inner);
+ 		cu_meter(cx - CU_METER_W / 2, sq_y,
+-			 receiving ? cu_rssi_segments(v->rssi_dbm, true) : 0, CU_RXC, CU_DIM);
++			 receiving ? cu_rssi_segments(meter_dbm(v->rssi_dbm, v), true) : 0, CU_RXC, CU_DIM);
+ 	}
+ 	cu_heard(v, s, heard_y, heard_rows);
+ 	if (false)	// Capsule+: no Restricted Mode
+@@ -1349,7 +1434,7 @@ static __attribute__((noinline)) bool cu_home(const radio_view_t *v, const ui_st
+ static __attribute__((noinline)) bool cu_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t *l)
+ {
+ 	cu_pal();
+-	if ((l->body != NULL && (l->count == 0 || strlen(l->body) > 64)) || l->header != NULL || gfx_width() < 200 ||
++	if ((l->body != NULL && (l->count == 0 || strlen(l->body) > 36 || strchr(l->body, '\n') != NULL)) || l->header != NULL || gfx_width() < 200 ||
+ 	    gfx_height() < 300)
+ 		return false;	// text pages and search results keep their own layout; a short note over a list is drawn
+ 	const ui_layout_t *L = &ui_layout;
 @@ -1419,6 +1504,8 @@ static __attribute__((noinline)) bool cu_list(const radio_view_t *v, const ui_st
  		}
  		int avail = w - 2 * CU_STRIP_X_PAD - 28;
@@ -2026,7 +2095,7 @@ index 3d9d3421..cbd3d57d 100644
  	return true;
  }
 diff --git a/core/ui/hud_small.inc b/core/ui/hud_small.inc
-index 125a4ffd..a3772525 100644
+index 125a4ff..a377252 100644
 --- a/core/ui/hud_small.inc
 +++ b/core/ui/hud_small.inc
 @@ -12,6 +12,17 @@ static void hsm_segs(int x, int y, int lvl, color_t on)
@@ -2132,9 +2201,18 @@ index 125a4ffd..a3772525 100644
  	int x0 = HUD_PAD, bw = w - 2 * HUD_PAD, y0 = HUD_BODY_Y, h = HUD_BAR_Y - 2 - y0;
  	gfx_fill(0, y0 - 1, w, h + 2, hc.bg);
 diff --git a/core/ui/hud_ui.inc b/core/ui/hud_ui.inc
-index b1f31791..a739535c 100644
+index b1f3179..ce2cb38 100644
 --- a/core/ui/hud_ui.inc
 +++ b/core/ui/hud_ui.inc
+@@ -765,7 +765,7 @@ static void hud_strip(const radio_view_t *v, const ui_state_t *s)
+ 		rx -= sm ? 4 : 8;
+ 	}
+ 	rx -= sm ? 12 : 20;
+-	uint8_t bars = rssi_bars(v->rssi_dbm);
++	uint8_t bars = rssi_bars(meter_dbm(v->rssi_dbm, v));
+ 	for (int i = 0; i < 4; i++) {
+ 		int bh = sm ? 2 + i * 2 : 4 + i * 4;
+ 		gfx_fill(rx + i * (sm ? 3 : 5), cy + (sm ? 4 : 7) - bh, sm ? 2 : 3, bh, i < bars ? hc.prim : hc.line);
 @@ -3023,7 +3023,9 @@ bool hud_home_key(const input_event_t *ev, const radio_view_t *v)
  		hp.cmd = false;
  		return true;
@@ -2242,9 +2320,18 @@ index b1f31791..a739535c 100644
  	int w = gfx_width();
  	int x0 = HUD_PAD + 4, bw = w - 2 * x0, y0 = HUD_BODY_Y + 8, h = HUD_BAR_Y - 6 - y0;
  	gfx_fill(x0 - 4, y0 - 5, bw + 8, h + 9, hc.bg);
+@@ -3556,7 +3613,7 @@ static bool hud_list(const radio_view_t *v, const ui_state_t *s, const ui_list_t
+ 	// located channels in range") is drawn here, the note under the title
+ 	if (!hud_active())
+ 		return false;
+-	if (l->header != NULL || (l->body != NULL && (l->count == 0 || strlen(l->body) > 64))) {
++	if (l->header != NULL || (l->body != NULL && (l->count == 0 || strlen(l->body) > 36 || strchr(l->body, '\n') != NULL))) {
+ 		hud_list_text(v, s, l);	// search results and texts: compact rows
+ 		return true;
+ 	}
 diff --git a/core/ui/kraken_ui.inc b/core/ui/kraken_ui.inc
 new file mode 100644
-index 00000000..92a82473
+index 0000000..12ef474
 --- /dev/null
 +++ b/core/ui/kraken_ui.inc
 @@ -0,0 +1,458 @@
@@ -2395,7 +2482,7 @@ index 00000000..92a82473
 +			if (loc[0])
 +				kr_two_lines(31, tx0, y + 136, 26, loc, ink, iw);
 +		}
-+		kr_swoosh(x + 6, end - 56, cw - 12, 34, tx ? 6 : kr_level(v->rssi_dbm), fill);
++		kr_swoosh(x + 6, end - 56, cw - 12, 34, tx ? 6 : kr_level(meter_dbm(v->rssi_dbm, v)), fill);
 +		cu_text(L->small, x + 6, end - 10, tx || v->ch.mode != RADIO_MODE_DMR ? l2 : l1, CU_TAN, CU_LEFT, cw - 12);
 +		return;
 +	}
@@ -2419,7 +2506,7 @@ index 00000000..92a82473
 +		none = false;
 +#endif
 +	if (v->state == RS_RX || none) {
-+		kr_swoosh(x + 6, by + 12, cw - 12, 40, v->state == RS_RX ? kr_level(v->rssi_dbm) : 0, CU_RXC);
++		kr_swoosh(x + 6, by + 12, cw - 12, 40, v->state == RS_RX ? kr_level(meter_dbm(v->rssi_dbm, v)) : 0, CU_RXC);
 +		return;
 +	}
 +	cu_bubble_outline(x, by, cw, bh, 14, 1, CU_LINE, CU_BOX);
@@ -2578,7 +2665,7 @@ index 00000000..92a82473
 +				   fk >= 0 && fk < (int)FL_FLAGS ? fl_name(fk) : "", ink, CU_LEFT, iw);
 +		}
 +		if (tall)
-+			kr_swoosh(x + 4, y + 69, cw - 8, 14, tx ? 6 : kr_level(v->rssi_dbm), fill);
++			kr_swoosh(x + 4, y + 69, cw - 8, 14, tx ? 6 : kr_level(meter_dbm(v->rssi_dbm, v)), fill);
 +		cu_text_px(11, tx0, end - 5, tx || unknown || hud_air_mode(v->ch.mode) ? fq : l1, CU_TAN, CU_LEFT, iw - 30);
 +		if (tx && v->ch.tx_hz) {
 +			const char *pn = data ? NULL : ui_power_name(v->power, v->ch.tx_hz);
@@ -2624,7 +2711,7 @@ index 00000000..92a82473
 +		return;
 +	}
 +#endif
-+	kr_swoosh(x + 4, by + 4, cw - 8, bh - 7, rxing ? kr_level(v->rssi_dbm) : 0, CU_RXC);
++	kr_swoosh(x + 4, by + 4, cw - 8, bh - 7, rxing ? kr_level(meter_dbm(v->rssi_dbm, v)) : 0, CU_RXC);
 +}
 +
 +#if CONFIG_DUAL_WATCH
@@ -2707,7 +2794,7 @@ index 00000000..92a82473
 +
 +#endif	// CONFIG_UI_KRAKEN
 diff --git a/core/ui/lang/es.po b/core/ui/lang/es.po
-index c596ceed..e315a9f7 100644
+index c596cee..e315a9f 100644
 --- a/core/ui/lang/es.po
 +++ b/core/ui/lang/es.po
 @@ -5167,6 +5167,16 @@ msgctxt "SET_LABEL_VISUAL_STYLE"
@@ -2728,7 +2815,7 @@ index c596ceed..e315a9f7 100644
  msgctxt "SET_LABEL_THEME"
  msgid "Theme"
 diff --git a/core/ui/ui_app.c b/core/ui/ui_app.c
-index b558b20f..2a79ad9b 100644
+index b558b20..2a79ad9 100644
 --- a/core/ui/ui_app.c
 +++ b/core/ui/ui_app.c
 @@ -2971,6 +2971,9 @@ void ui_apply_setting(uint8_t id, int32_t v)
@@ -2742,10 +2829,21 @@ index b558b20f..2a79ad9b 100644
  		ui_visual_style_set((uint8_t)v);
  		ui_theme_set((uint8_t)ui_svc_setting_get(UI_SET_THEME));	// the style's colors
 diff --git a/core/ui/ui_menus.c b/core/ui/ui_menus.c
-index affdd59a..a741f204 100644
+index affdd59..16a8cfd 100644
 --- a/core/ui/ui_menus.c
 +++ b/core/ui/ui_menus.c
-@@ -10086,27 +10086,102 @@ static const tr_id_t n_backlight[] = { TRX(SET_VALUE_BACKLIGHT_5S_20S, "5s/20s")
+@@ -1166,7 +1166,9 @@ static void msg_enter(void)
+ 	l.name = msg_title();
+ 	l.body = msg_body();
+ 	l.count = MV_COUNT;
+-	if (!ui_list_body_fits(&ui_st, &l))
++	// Capsule+: the styles with larger text show less of it than the fit check measures: a longer message always has its
++	// page
++	if (!ui_list_body_fits(&ui_st, &l) || strlen(l.body) > 40)
+ 		ui_frame()->arg |= MSG_LONG_ARG;
+ }
+ 
+@@ -10086,27 +10088,102 @@ static const tr_id_t n_backlight[] = { TRX(SET_VALUE_BACKLIGHT_5S_20S, "5s/20s")
  #if CONFIG_UI_COLOR
  #if CONFIG_UI_BUBBLE
  // Capsule+ Visual style: the HUD, then Capsule's Bubble colour schemes (bubble_ui.inc)
@@ -2869,7 +2967,7 @@ index affdd59a..a741f204 100644
  #endif
  #if CONFIG_UI_KAWAII
  static const int16_t v_style[] = { UI_STYLE_PINK, UI_STYLE_RADIOFOUNDRY, UI_STYLE_CENTERED, UI_STYLE_FACTORY, UI_STYLE_CUSTOM, UI_STYLE_CUSTOM_TAN, UI_STYLE_CUSTOM_OLIVE, UI_STYLE_CUSTOM_NAVY, UI_STYLE_CUSTOM_DARK,
-@@ -10468,7 +10543,12 @@ static const set_item_t s_display[] = {
+@@ -10468,7 +10545,12 @@ static const set_item_t s_display[] = {
  		n_backlight),
  #if CONFIG_UI_COLOR	// a radio whose only screen is monochrome has no colors to set: no rows for them
  #if CONFIG_UI_BUBBLE
@@ -2883,7 +2981,7 @@ index affdd59a..a741f204 100644
  #endif
  	LIST(TRN(SET_LABEL_THEME, "Theme"), "contrast", UI_SET_THEME, v_theme, n_theme),
  	LIST(TRN(SET_LABEL_HIGHLIGHT_COLOR, "Highlight color"), "accent", UI_SET_ACCENT, v_accent, n_accent),
-@@ -10787,6 +10867,11 @@ static uint16_t hwopt_visible(void)
+@@ -10787,6 +10869,11 @@ static uint16_t hwopt_visible(void)
  // shown disabled
  static bool set_hidden(const set_item_t *s)
  {
@@ -2895,7 +2993,7 @@ index affdd59a..a741f204 100644
  #if RFOUNDRY_HWOPTS
  	if (s->type == ST_ACTION && s->id == SA_HARDWARE)
  		return hwopt_visible() == 0;	// none, or every one detected
-@@ -11172,6 +11257,7 @@ static const char *set_why_not(const set_item_t *s)
+@@ -11172,6 +11259,7 @@ static const char *set_why_not(const set_item_t *s)
  	case UI_SET_STRIP:
  #if CONFIG_UI_BUBBLE
  	case UI_SET_VISUAL_STYLE:	// Capsule+
@@ -2904,7 +3002,7 @@ index affdd59a..a741f204 100644
  		if (board.display != NULL && board.display->bpp == 1)
  			return TR(SET_WHY_COLOR_SCREENS_ONLY, "Colors are for color screens");
 diff --git a/core/ui/ui_nav.h b/core/ui/ui_nav.h
-index e8994eb1..1e66ca26 100644
+index e8994eb..1e66ca2 100644
 --- a/core/ui/ui_nav.h
 +++ b/core/ui/ui_nav.h
 @@ -291,7 +291,9 @@ const char *ui_find_query(void);
@@ -2918,17 +3016,58 @@ index e8994eb1..1e66ca26 100644
  	char who[24];			// the caller as Home shows it (name, callsign or ID)
  	char ch[CODEPLUG_NAME_LEN + 1];	// the channel it was heard on
 diff --git a/core/ui/ui_screens.c b/core/ui/ui_screens.c
-index 960a0afb..8a19ec65 100644
+index 960a0af..f5722d9 100644
 --- a/core/ui/ui_screens.c
 +++ b/core/ui/ui_screens.c
-@@ -6871,4 +6871,5 @@ void ui_draw_diag(const radio_view_t *v, uint32_t keys, int32_t enc_total, uint8
+@@ -817,6 +817,13 @@ static __attribute__((noinline)) void factory_battery(int x, int y, int w, int h
+     }
+ }
+ 
++// Capsule+: on an FM channel with the squelch closed there is no signal to meter. The front end's own noise reads high
++// enough (VHF above all) to fill the bars
++static int16_t meter_dbm(int16_t dbm, const radio_view_t *v)
++{
++	return v->ch.mode == RADIO_MODE_FM && v->state == RS_IDLE && !v->scan ? -160 : dbm;
++}
++
+ static uint8_t rssi_bars(int16_t dbm)
+ {
+ 	if (dbm >= 0) return 0;	// unavailable RSSI
+@@ -1100,7 +1107,7 @@ static int draw_top_as(const radio_view_t *v, radio_state_t st, const ui_state_t
+             factory_signal(rx, by - 1, sw, bh + 1, v->rssi_dbm, sfg,
+                            filled ? sfg : ui_col.rx, filled ? ui_col.idle : ui_col.line);
+         else
+-            gfx_icon_bars(rx, by - 1, sw, bh + 1, 4, rssi_bars(v->rssi_dbm), sfg, filled ? ui_col.idle : ui_col.line);
++            gfx_icon_bars(rx, by - 1, sw, bh + 1, 4, rssi_bars(meter_dbm(v->rssi_dbm, v)), sfg, filled ? ui_col.idle : ui_col.line);
+ 	}
+ 	// Icons one cell high, drawn from lines: an envelope with the unread count, a padlock while the keys are locked
+ 	int ih = f->ascent - 2 < 5 ? 5 : f->ascent - 2, iy = ty + f->ascent - ih;
+@@ -3546,7 +3553,7 @@ static void draw_activity(const radio_view_t *v, const ui_state_t *s)
+ 		sb_str(&b, " dBm");
+ 		int tw = gfx_text_width(big, buf);
+ 		gfx_text(big, w - tw, y, buf, ui_col.fg);
+-		draw_meter(0, y + big->h / 4, w - tw - big->w, big->h / 2, v->rssi_dbm);
++		draw_meter(0, y + big->h / 4, w - tw - big->w, big->h / 2, meter_dbm(v->rssi_dbm, v));
+ 		if (!two)
+ 			break;
+ #if CONFIG_M17
+@@ -4002,7 +4009,7 @@ static void draw_ysf_portrait(const radio_view_t *v, const ui_state_t *s)
+ 		sb_str(&b, " dBm");
+ 		int tw = gfx_text_width(L->small, buf);
+ 		gfx_text(L->small, w - tw, y, buf, ui_col.fg);
+-		draw_meter(0, y + L->small->h / 4, w - tw - L->small->w, L->small->h / 2, v->rssi_dbm);
++		draw_meter(0, y + L->small->h / 4, w - tw - L->small->w, L->small->h / 2, meter_dbm(v->rssi_dbm, v));
+ 		y += L->small->h + 2;
+ 		if (v->ysf.dest[0]) {
+ 			sb_init(&b, buf, sizeof buf);
+@@ -6871,4 +6878,5 @@ void ui_draw_diag(const radio_view_t *v, uint32_t keys, int32_t enc_total, uint8
  #if CONFIG_UI_BUBBLE
  #include "bubble_ui.inc"
  #include "bubble_plus.inc"
 +#include "kraken_ui.inc"
  #endif
 diff --git a/core/ui/ui_svc.h b/core/ui/ui_svc.h
-index d47bee65..e8d1c107 100644
+index d47bee6..e8d1c10 100644
 --- a/core/ui/ui_svc.h
 +++ b/core/ui/ui_svc.h
 @@ -528,6 +528,7 @@ typedef enum {
@@ -2959,7 +3098,7 @@ index d47bee65..e8d1c107 100644
  #if CONFIG_UI_KAWAII	// Capsule's own interface (not built in Capsule+, whose styles are above)
  // UI_SET_CLASSIC_STYLE values. Keep the stored values for Pink and RadioFoundry.
 diff --git a/core/ui/ui_svc_storage.c b/core/ui/ui_svc_storage.c
-index 3631afbb..3d46530f 100644
+index 3631afb..3d46530 100644
 --- a/core/ui/ui_svc_storage.c
 +++ b/core/ui/ui_svc_storage.c
 @@ -321,6 +321,9 @@ int32_t ui_svc_setting_get(uint8_t id)
@@ -2987,7 +3126,7 @@ index 3631afbb..3d46530f 100644
  	case UI_SET_CLASSIC_STYLE:
  		st = settings_begin();
 diff --git a/drivers/input/sharedptt/shared_ptt.c b/drivers/input/sharedptt/shared_ptt.c
-index b6cff0c4..23c92053 100644
+index b6cff0c..23c9205 100644
 --- a/drivers/input/sharedptt/shared_ptt.c
 +++ b/drivers/input/sharedptt/shared_ptt.c
 @@ -25,7 +25,9 @@ bool shared_ptt_pressed(shared_ptt_t *s, bool pin_low, const shared_ptt_line_t *
@@ -3002,7 +3141,7 @@ index b6cff0c4..23c92053 100644
  			s->stuck_timing = false;	// good bytes arrive: the line isn't clamped
  		}
 diff --git a/drivers/input/sharedptt/shared_ptt.h b/drivers/input/sharedptt/shared_ptt.h
-index 8981228d..044b5c26 100644
+index 8981228..044b5c2 100644
 --- a/drivers/input/sharedptt/shared_ptt.h
 +++ b/drivers/input/sharedptt/shared_ptt.h
 @@ -13,7 +13,9 @@
@@ -3017,7 +3156,7 @@ index 8981228d..044b5c26 100644
  // RF that holds a released line steadily low, with no character, still reads as held: the TX time-out ends that.
  //
 diff --git a/drivers/modem/hrc7000/hrc7000.c b/drivers/modem/hrc7000/hrc7000.c
-index 269b2150..8ebe8068 100644
+index 269b215..8ebe806 100644
 --- a/drivers/modem/hrc7000/hrc7000.c
 +++ b/drivers/modem/hrc7000/hrc7000.c
 @@ -102,6 +102,14 @@ void hrc7000_set_rf_tx_lead(hrc7000_t *d, uint8_t lead)
@@ -3036,7 +3175,7 @@ index 269b2150..8ebe8068 100644
  {
  	hrc7000_wr(d, C7_FM_BANDWIDTH, 0x5F);
 diff --git a/drivers/modem/hrc7000/hrc7000.h b/drivers/modem/hrc7000/hrc7000.h
-index c00f1fe8..65900b99 100644
+index c00f1fe..65900b9 100644
 --- a/drivers/modem/hrc7000/hrc7000.h
 +++ b/drivers/modem/hrc7000/hrc7000.h
 @@ -18,6 +18,7 @@
@@ -3057,7 +3196,7 @@ index c00f1fe8..65900b99 100644
  // The RF TX interrupt's lead (rf_tx_lead), written to RF_CONTROL at once. Call it after power_on_init, which writes the
  // stored lead again. A plain field write after power_on_init never reached the chip on one board
 diff --git a/drivers/modem/hrc7000/hrc7000_dmr.c b/drivers/modem/hrc7000/hrc7000_dmr.c
-index da251691..b45d8d2c 100644
+index da25169..b45d8d2 100644
 --- a/drivers/modem/hrc7000/hrc7000_dmr.c
 +++ b/drivers/modem/hrc7000/hrc7000_dmr.c
 @@ -259,8 +259,32 @@ static void set_cc(hrc7000_dmr_t *e, uint8_t cc)
@@ -3102,7 +3241,7 @@ index da251691..b45d8d2c 100644
  		e->st.rx_unusable++;
  		// Voice the chip doesn't number: without the voice-access flag it reports B-F unnumbered, and only a header,
 diff --git a/drivers/modem/hrc7000/hrc7000_dmr.h b/drivers/modem/hrc7000/hrc7000_dmr.h
-index aa40db22..fd61cf31 100644
+index aa40db2..fd61cf3 100644
 --- a/drivers/modem/hrc7000/hrc7000_dmr.h
 +++ b/drivers/modem/hrc7000/hrc7000_dmr.h
 @@ -125,6 +125,7 @@ typedef struct {
@@ -3122,7 +3261,7 @@ index aa40db22..fd61cf31 100644
  	int8_t tc_slot[2];	// TS (1/2) of each chip slot, learned from BS-sync bursts (TC), 0 unknown
  	bool rx_bs;		// the last burst taken was BS-sourced (a repeater)
 diff --git a/drivers/rf/fd6818/fd6818.c b/drivers/rf/fd6818/fd6818.c
-index 7829c8d7..4ecd5bf9 100644
+index 7829c8d..4ecd5bf 100644
 --- a/drivers/rf/fd6818/fd6818.c
 +++ b/drivers/rf/fd6818/fd6818.c
 @@ -369,7 +369,6 @@ bool fd6818_rx_tone_ok(fd6818_t *dev, fd6818_tone_t type)
@@ -3188,7 +3327,7 @@ index 7829c8d7..4ecd5bf9 100644
  {
  	const fd6818_variant_t *v = dev->variant;
 diff --git a/drivers/rf/fd6818/fd6818.h b/drivers/rf/fd6818/fd6818.h
-index 794ec0bf..a09cfd93 100644
+index 794ec0b..a09cfd9 100644
 --- a/drivers/rf/fd6818/fd6818.h
 +++ b/drivers/rf/fd6818/fd6818.h
 @@ -48,6 +48,10 @@ typedef struct {
@@ -3259,7 +3398,7 @@ index 794ec0bf..a09cfd93 100644
  // doesn't use 0x67 (fd6818_am_noise)
  #define FD6818_AGC_TARGET	142u
 diff --git a/drivers/rf/fd6818/fd6818_setup_b.c b/drivers/rf/fd6818/fd6818_setup_b.c
-index 0e91c726..f752ff1d 100644
+index 0e91c72..f752ff1 100644
 --- a/drivers/rf/fd6818/fd6818_setup_b.c
 +++ b/drivers/rf/fd6818/fd6818_setup_b.c
 @@ -24,12 +24,16 @@ static const fd6818_regval_t init_table[] = {
@@ -3342,8 +3481,62 @@ index 0e91c726..f752ff1d 100644
 +const fd6818_variant_t fd6818_variant_b_dmr_b2f8 = {
 +	SETUP_B(fm_gated, dmr_table_b2f8), .am = am_b2f8, .am_n = TBL_N(am_b2f8)
 +};
+diff --git a/tests/host/aprsRadioTest.c b/tests/host/aprsRadioTest.c
+index ca7aa12..78a1d69 100644
+--- a/tests/host/aprsRadioTest.c
++++ b/tests/host/aprsRadioTest.c
+@@ -2327,11 +2327,11 @@ static void test_mdc_ptt_id(void)
+ 	run(500);
+ 	CHECK(sm.view.state == RS_IDLE && hw.starts == 0 && hw.tx_calls == 1);
+ 
+-	// At the start: the carrier first, the burst 100 ms later at the 25 kHz level, then the microphone
++	// At the start: the carrier first, the burst 350 ms later at the 25 kHz level, then the microphone
+ 	mdc_channel(CODEPLUG_ANI_PRE, 0x1A2B);
+ 	req(RREQ_PTT, 1);
+ 	CHECK(sm.view.state == RS_TX && hw.keyed && hw.starts == 0);
+-	run(75);
++	run(325);
+ 	CHECK(hw.starts == 0);
+ 	run(25);
+ 	CHECK(hw.starts == 1 && mdc_sent(MDC1200_ARG_PTT_PRE, 0x1A2B) && hw.level == 50 && hw.stops == 0);
+@@ -2350,7 +2350,7 @@ static void test_mdc_ptt_id(void)
+ 	chan.tx_tone = (subtone_t){ TONE_CTCSS, 1000 };
+ 	radio_sm_init(&sm, now);
+ 	req(RREQ_PTT, 1);
+-	run(275);
++	run(475);
+ 	CHECK(hw.starts == 0);
+ 	run(25);
+ 	CHECK(hw.starts == 1 && mdc_sent(MDC1200_ARG_PTT_PRE, 0x0001) && hw.level == 25);
+@@ -2380,7 +2380,7 @@ static void test_mdc_ptt_id(void)
+ 	// Both, and PTT again during the burst at the end: the transmission goes on, with no second start burst
+ 	mdc_channel(CODEPLUG_ANI_PRE | CODEPLUG_ANI_POST, 0x1A2B);
+ 	req(RREQ_PTT, 1);
+-	run(400);
++	run(650);
+ 	CHECK(hw.starts == 1 && hw.stops == 1);
+ 	req(RREQ_PTT, 0);
+ 	CHECK(hw.starts == 2 && mdc_sent(MDC1200_ARG_PTT_POST, 0x1A2B));
+@@ -2396,7 +2396,7 @@ static void test_mdc_ptt_id(void)
+ 	// Let go during the burst at the start: it is cut and the one at the end goes out
+ 	mdc_channel(CODEPLUG_ANI_PRE | CODEPLUG_ANI_POST, 0x1A2B);
+ 	req(RREQ_PTT, 1);
+-	run(150);
++	run(400);
+ 	CHECK(hw.starts == 1 && hw.stops == 0);
+ 	req(RREQ_PTT, 0);
+ 	CHECK(hw.stops == 1 && hw.starts == 2 && mdc_sent(MDC1200_ARG_PTT_POST, 0x1A2B) && sm.view.state == RS_TX);
+@@ -2447,7 +2447,7 @@ static void test_mdc_ptt_id(void)
+ 	mdc_channel(CODEPLUG_ANI_PRE | CODEPLUG_ANI_POST, 0x1A2B);
+ 	hw.afsk_stuck = true;
+ 	req(RREQ_PTT, 1);
+-	run(100 + 575);
++	run(350 + 575);
+ 	CHECK(hw.starts == 1 && hw.stops == 0);
+ 	run(50);
+ 	CHECK(hw.stops == 1 && sm.view.state == RS_TX);
 diff --git a/tests/host/sim/ui_sim.c b/tests/host/sim/ui_sim.c
-index 922d5b05..da070b2a 100644
+index 922d5b0..da070b2 100644
 --- a/tests/host/sim/ui_sim.c
 +++ b/tests/host/sim/ui_sim.c
 @@ -882,6 +882,8 @@ int32_t ui_svc_setting_get(uint8_t id)
@@ -3369,7 +3562,7 @@ index 922d5b05..da070b2a 100644
  		return ui_zone_style_zone() != NULL && ui_svc_zone_style_set(ui_zone_style_zone(), (uint8_t)value);
  #if CONFIG_DMR_REPLAY
 diff --git a/tools/boards.py b/tools/boards.py
-index f354105e..ac7857b9 100644
+index f354105..ac7857b 100644
 --- a/tools/boards.py
 +++ b/tools/boards.py
 @@ -933,7 +933,7 @@ def load(root=ROOT, only=None):
@@ -3382,7 +3575,7 @@ index f354105e..ac7857b9 100644
          out[bid].volts = source_volts(srcs)
          out[bid].nand_geo = nand_geometry(srcs) if out[bid].nand else None
 diff --git a/tools/gen_webctl_assets.py b/tools/gen_webctl_assets.py
-index a252fe8d..f31c0e71 100644
+index a252fe8..f31c0e7 100644
 --- a/tools/gen_webctl_assets.py
 +++ b/tools/gen_webctl_assets.py
 @@ -49,6 +49,8 @@ def key_header(board):
@@ -3395,7 +3588,7 @@ index a252fe8d..f31c0e71 100644
          pass
      for d in dirs:
 diff --git a/tools/hrc7000_codec.py b/tools/hrc7000_codec.py
-index 279a525f..cbda5948 100755
+index 279a525..cbda594 100755
 --- a/tools/hrc7000_codec.py
 +++ b/tools/hrc7000_codec.py
 @@ -172,6 +172,38 @@ PROFILES = {
@@ -3439,7 +3632,7 @@ index 279a525f..cbda5948 100755
      # (docs/spec/codec-dm1801pro.md 1)
 diff --git a/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-015.json b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-015.json
 new file mode 100644
-index 00000000..ec72e97f
+index 0000000..ec72e97
 --- /dev/null
 +++ b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-015.json
 @@ -0,0 +1,797 @@
@@ -4242,7 +4435,7 @@ index 00000000..ec72e97f
 +}
 diff --git a/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-015.json.license b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-015.json.license
 new file mode 100644
-index 00000000..c8719b74
+index 0000000..c8719b7
 --- /dev/null
 +++ b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-015.json.license
 @@ -0,0 +1,2 @@
@@ -4250,7 +4443,7 @@ index 00000000..c8719b74
 +SPDX-License-Identifier: MIT
 diff --git a/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-020.json b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-020.json
 new file mode 100644
-index 00000000..c125a80c
+index 0000000..c125a80
 --- /dev/null
 +++ b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-020.json
 @@ -0,0 +1,420 @@
@@ -4676,7 +4869,7 @@ index 00000000..c125a80c
 +}
 diff --git a/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-020.json.license b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-020.json.license
 new file mode 100644
-index 00000000..c8719b74
+index 0000000..c8719b7
 --- /dev/null
 +++ b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-020.json.license
 @@ -0,0 +1,2 @@
@@ -4684,7 +4877,7 @@ index 00000000..c8719b74
 +SPDX-License-Identifier: MIT
 diff --git a/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-026.json b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-026.json
 new file mode 100644
-index 00000000..d0a78e81
+index 0000000..d0a78e8
 --- /dev/null
 +++ b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-026.json
 @@ -0,0 +1,797 @@
@@ -5487,14 +5680,14 @@ index 00000000..d0a78e81
 +}
 diff --git a/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-026.json.license b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-026.json.license
 new file mode 100644
-index 00000000..c8719b74
+index 0000000..c8719b7
 --- /dev/null
 +++ b/tools/rfoundry/rfoundry/codec_maps/dm36/dm36-nrfb-026.json.license
 @@ -0,0 +1,2 @@
 +SPDX-FileCopyrightText: 2026 The RadioFoundry Authors
 +SPDX-License-Identifier: MIT
 diff --git a/tools/rfoundry/rfoundry/registry.json b/tools/rfoundry/rfoundry/registry.json
-index 919f9c9c..ecdead02 100644
+index 919f9c9..ecdead0 100644
 --- a/tools/rfoundry/rfoundry/registry.json
 +++ b/tools/rfoundry/rfoundry/registry.json
 @@ -571,6 +571,157 @@
