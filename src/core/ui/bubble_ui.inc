@@ -1518,7 +1518,7 @@ static __attribute__((noinline)) bool cu_list(const radio_view_t *v, const ui_st
 	if (title != NULL)
 		cu_upper(tt, sizeof tt, title);
 	cu_bar(s, "OK", tt, CU_ES("BACK", "ATR\xC1S"));
-	int ax = kr_on() ? 44 : 52;
+	int ax = kr_on() ? 70 : 52;
 	int cy = h - CU_BAR_H - CU_STRIP_Y + CU_BAR_H / 2;
 	if (first > 0)
 		for (int k = 0; k < 7; k++)
