@@ -14,31 +14,21 @@ jobs:
     timeout-minutes: 60
     container:
       image: ghcr.io/radiofoundry/rfoundry-csky-gcc14:20261011b
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: off, scan: '', opt: '-Os', lto: '0' }
-          - { name: auto, scan: 'y', opt: '-Os', lto: '0' }
-          - { name: merge, scan: 'y', opt: '-Os -fmerge-all-constants', lto: '0' }
-          - { name: lto, scan: 'y', opt: '-Os', lto: '1' }
     steps:
       - uses: actions/checkout@v4
-      - name: Measure
+      - name: Compare what runs from RAM, with and without AUTO and LTO
         run: |
           git config --global --add safe.directory '*'
           python3 tools/build.py --board dm32 --prepare-only
           cd build/rf
-          [ -n "${{ matrix.scan }}" ] && export CONFIG_MONITOR_SCAN=y
-          export OPT='${{ matrix.opt }}' LTO=${{ matrix.lto }}
-          export LTO_EXCLUDE='platform/hrc7000/dmr_glue.c drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_bs.c'
-          for v in '' es; do
-            echo "=== ${{ matrix.name }} variant=${v:-en}"
-            make -j4 BOARD=dm32 ${v:+VARIANT=$v} all stack-check > /tmp/make.log 2>&1 && echo BUILD OK || echo BUILD FAILED
-            grep -E "FLASH:|RAM:|DMR_REPLAY:|overflowed|error:|Error [0-9]|stack" /tmp/make.log | grep -v "csky-elf-gcc " | head -40
+          make -j4 BOARD=dm32 > /tmp/off.log 2>&1
+          csky-elf-nm -S build/dm32/rfoundry_dm32.elf > /tmp/off.nm
+          rm -rf build/dm32
+          make -j4 BOARD=dm32 CONFIG_MONITOR_SCAN=y LTO=1 LTO_EXCLUDE='platform/hrc7000/dmr_glue.c drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_bs.c' all stack-check > /tmp/on.log 2>&1
+          grep -E "ok +stack|OVER +stack|stack check|FLASH:|RAM:" /tmp/on.log | grep -v csky-elf-gcc
+          csky-elf-nm -S build/dm32/rfoundry_dm32.elf > /tmp/on.nm
+          for f in off on; do
+            echo "=== RAM code ($f)"
+            lo=$(awk '/__ramfunc_start$/{print $1}' /tmp/$f.nm); hi=$(awk '/__ramfunc_end$/{print $1}' /tmp/$f.nm)
+            awk -v lo=$lo -v hi=$hi 'NF==4 && $1>=lo && $1<hi && tolower($3)=="t"{print $4, $2}' /tmp/$f.nm | sort
           done
-          if [ "${{ matrix.name }}" = off ]; then
-            echo "=== BIG RAM"; csky-elf-nm -S --size-sort -t d build/dm32/rfoundry_dm32.elf | grep -i " [bd] " | tail -70
-            echo "=== BIG FLASH"; csky-elf-nm -S --size-sort -t d build/dm32/rfoundry_dm32.elf | grep -i " [rt] " | tail -90
-            echo "=== SECTIONS"; csky-elf-size -A build/dm32/rfoundry_dm32.elf
-          fi

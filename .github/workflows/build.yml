@@ -49,7 +49,7 @@ jobs:
           if-no-files-found: error
       # test branch only: the image where it can be fetched with git
       - name: Publish the test image to issues-files
-        if: github.ref_name == 'issues' || github.ref_name == 'kraken' || github.ref_name == 'vfo-key'
+        if: github.ref_name == 'issues' || github.ref_name == 'kraken' || github.ref_name == 'vfo-key' || github.ref_name == 'vfo-auto-fit'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -79,7 +79,7 @@ jobs:
           path: dist-${{ matrix.board }}/
           if-no-files-found: error
       - name: Publish the test image to issues-files-${{ matrix.board }}
-        if: github.ref_name == 'issues' || github.ref_name == 'kraken' || github.ref_name == 'vfo-key'
+        if: github.ref_name == 'issues' || github.ref_name == 'kraken' || github.ref_name == 'vfo-key' || github.ref_name == 'vfo-auto-fit'
         env:
           GH_TOKEN: ${{ github.token }}
           BOARD: ${{ matrix.board }}

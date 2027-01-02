@@ -84,6 +84,12 @@ VARIANTS = ('', 'es')
 BUILD_OPTION = {'md380': 'BAND=uhf', 'mduv380': 'POWER=5w'}
 
 
+# DM-32UV: VFO AUTO mode is in, and link time optimization makes the room for it. The modem files stay out of it:
+# platform/hrc7000/common.ld places them in RAM by object file name.
+BOARD_MAKE = {'dm32': ['CONFIG_MONITOR_SCAN=y', 'LTO=1', 'LTO_EXCLUDE=platform/hrc7000/dmr_glue.c '
+                       'drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_bs.c']}
+
+
 def package(tree, board, version, dist, variant, sums):
     dist.mkdir(parents=True, exist_ok=True)
     tmp = tree / 'build' / 'release'
@@ -151,6 +157,7 @@ def main():
         run('bash', 'tools/install-arm-toolchain.sh', cwd=tree)	# the TYT radios' Arm compiler, pinned by the base
     for variant in (VARIANTS if args.board == 'dm32' else ('',)):
         extra = ['VARIANT=' + variant] if variant else []
+        extra += BOARD_MAKE.get(args.board, [])
         run('make', '-j%d' % args.jobs, 'BOARD=' + args.board, *extra, 'all', 'stack-check', cwd=tree)
         package(tree, args.board, args.version, dist, variant, sums)
     finish(tree, dist, sums)

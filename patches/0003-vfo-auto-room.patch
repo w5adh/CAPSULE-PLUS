@@ -1,0 +1,18 @@
+diff --git a/boards/dm32/freertos_board.h b/boards/dm32/freertos_board.h
+--- a/boards/dm32/freertos_board.h
++++ b/boards/dm32/freertos_board.h
+@@ -12,9 +12,11 @@
+ // 1 KB from 34, the talk permit before keying 0.5 KB from 33). The debug link's tasks view reports the least free since
+ // start (tasks.heap_min_free)
+ #if CONFIG_P25 && CONFIG_NXDN && CONFIG_YSF
+-#define configTOTAL_HEAP_SIZE	(32 * 1024 + 512)
+-// Capsule+: the HUD and Bubble screens' frames with Capsule's modes (make stack-check: 20 bytes short at 504)
+-#define UI_TASK_STACK_WORDS	528
++// Capsule+: built with LTO, which deepens the UI and modem tasks' frames (make stack-check). The extra words are added
++// to the heap so the other tasks keep their headroom
++#define DMR_TASK_STACK		576
++#define UI_TASK_STACK_WORDS	576
++#define configTOTAL_HEAP_SIZE	(32 * 1024 + 512 + (UI_TASK_STACK_WORDS - 528) * 4 + (DMR_TASK_STACK - 512) * 4)
+ #else
+ // Smaller digital-mode sets can use larger task frames after LTO.
+ // Add space for those stacks while keeping the same heap headroom.
