@@ -1,0 +1,44 @@
+# Test branch only: how much room VFO AUTO needs on the DM-32UV, and what each size setting saves
+name: Size
+
+on:
+  push:
+    branches: [vfo-auto-fit]
+
+permissions:
+  contents: read
+
+jobs:
+  size:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: ghcr.io/radiofoundry/rfoundry-csky-gcc14:20261011b
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: off, scan: '', opt: '-Os', lto: '0' }
+          - { name: auto, scan: 'y', opt: '-Os', lto: '0' }
+          - { name: merge, scan: 'y', opt: '-Os -fmerge-all-constants', lto: '0' }
+          - { name: lto, scan: 'y', opt: '-Os', lto: '1' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Measure
+        run: |
+          git config --global --add safe.directory '*'
+          python3 tools/build.py --board dm32 --prepare-only
+          cd build/rf
+          [ -n "${{ matrix.scan }}" ] && export CONFIG_MONITOR_SCAN=y
+          export OPT='${{ matrix.opt }}' LTO=${{ matrix.lto }}
+          export LTO_EXCLUDE='platform/hrc7000/dmr_glue.c drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_bs.c'
+          for v in '' es; do
+            echo "=== ${{ matrix.name }} variant=${v:-en}"
+            make -j4 BOARD=dm32 ${v:+VARIANT=$v} all stack-check > /tmp/make.log 2>&1 && echo BUILD OK || echo BUILD FAILED
+            grep -E "FLASH:|RAM:|DMR_REPLAY:|overflowed|error:|Error [0-9]|stack" /tmp/make.log | grep -v "csky-elf-gcc " | head -40
+          done
+          if [ "${{ matrix.name }}" = off ]; then
+            echo "=== BIG RAM"; csky-elf-nm -S --size-sort -t d build/dm32/rfoundry_dm32.elf | grep -i " [bd] " | tail -70
+            echo "=== BIG FLASH"; csky-elf-nm -S --size-sort -t d build/dm32/rfoundry_dm32.elf | grep -i " [rt] " | tail -90
+            echo "=== SECTIONS"; csky-elf-size -A build/dm32/rfoundry_dm32.elf
+          fi
