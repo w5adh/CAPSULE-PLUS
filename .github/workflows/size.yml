@@ -21,10 +21,12 @@ jobs:
           git config --global --add safe.directory '*'
           python3 tools/build.py --board dm32 --prepare-only
           cd build/rf
-          make -j4 BOARD=dm32 > /tmp/off.log 2>&1
+          git apply -R ../../patches/0003-vfo-auto-room.patch
+          make -j4 BOARD=dm32 > /tmp/off.log 2>&1 || { tail -20 /tmp/off.log; exit 1; }
+          git apply ../../patches/0003-vfo-auto-room.patch
           csky-elf-nm -S build/dm32/rfoundry_dm32.elf > /tmp/off.nm
           rm -rf build/dm32
-          make -j4 BOARD=dm32 CONFIG_MONITOR_SCAN=y LTO=1 LTO_EXCLUDE='platform/hrc7000/dmr_glue.c drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_bs.c' all stack-check > /tmp/on.log 2>&1
+          make -j4 BOARD=dm32 CONFIG_MONITOR_SCAN=y LTO=1 LTO_EXCLUDE='platform/hrc7000/dmr_glue.c drivers/modem/hrc7000/hrc7000_dmr.c drivers/modem/hrc7000/hrc7000_bs.c' all stack-check > /tmp/on.log 2>&1 || { tail -30 /tmp/on.log; exit 1; }
           grep -E "ok +stack|OVER +stack|stack check|FLASH:|RAM:" /tmp/on.log | grep -v csky-elf-gcc
           csky-elf-nm -S build/dm32/rfoundry_dm32.elf > /tmp/on.nm
           for f in off on; do
