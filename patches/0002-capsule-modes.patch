@@ -20015,7 +20015,7 @@ index f3d4cca..a7724c5 100644
  bool ambeVoiceTestSignal(void);
  // Encode options for DMR transmissions (VOCODER_OPT_*, default VOCODER_OPT_DEFAULT; Settings > Talk & listen > Mic
 diff --git a/core/dmr/call/dmr_call.c b/core/dmr/call/dmr_call.c
-index b59474f..4fb310d 100644
+index b59474f..5f9e980 100644
 --- a/core/dmr/call/dmr_call.c
 +++ b/core/dmr/call/dmr_call.c
 @@ -1,5 +1,6 @@
@@ -20676,7 +20676,7 @@ index b59474f..4fb310d 100644
  		s.voice_index = (uint8_t)((s.voice_index + 1) % 6);
  	}
  }
-@@ -1346,6 +1661,19 @@ static void tx_start_voice(uint32_t now)
+@@ -1346,15 +1661,26 @@ static void tx_start_voice(uint32_t now)
  	};
  	dmr_timing_t timing;
  
@@ -20696,7 +20696,19 @@ index b59474f..4fb310d 100644
  	if (s.cfg.rmo)
  		timing = DMR_TIMING_ALIGNED;
  	else	// DMO: answer in step with a station just heard, else on our own timing
-@@ -1381,10 +1709,48 @@ static void tx_start_voice(uint32_t now)
+ 		timing = dmo_timing(now, DMR_CALL_ALIGN_MS);
+-	// Our own check is done; through a repeater the modem must not refuse because of the hang time (gotcha 1.8). An
+-	// SFR's hang (idle bursts on its outbound slot) is the same
+-	dmr_access_t access = s.cfg.rmo || sfr_user() ? DMR_ACCESS_IMPOLITE : s.cfg.access;
+-
+-	if (!s.modem->tx_begin(timing, (int8_t)s.cfg.ts, access)) {
++	// Our own check is done (voice_channel_busy): the modem must not refuse on its own. Through a repeater that is its
++	// hang time (gotcha 1.8); in direct mode the HR-C7000 answered PTT with "Modem refused to send" on a clear channel
++	if (!s.modem->tx_begin(timing, (int8_t)s.cfg.ts, DMR_ACCESS_IMPOLITE)) {
+ 		tx_deny(DMR_TX_ERR_REJECTED);
+ 		return;
+ 	}
+@@ -1381,10 +1707,48 @@ static void tx_start_voice(uint32_t now)
  #endif
  	s.queue_cap = s.modem->tx_queue_space();
  	s.headers_left = DMR_CALL_TX_HEADERS;
@@ -20745,7 +20757,7 @@ index b59474f..4fb310d 100644
  	s.ceased = false;
  	s.rc_cease_ms = 0;
  	s.stage_n = 0;
-@@ -1445,7 +1811,7 @@ static bool tx_rewake(uint32_t now)
+@@ -1445,7 +1809,7 @@ static bool tx_rewake(uint32_t now)
  {
  	bool dropped = s.drop_wait && s.tx == TX_END;	// the over ended when the repeater dropped under it
  
@@ -20754,7 +20766,7 @@ index b59474f..4fb310d 100644
  		return false;
  	s.rewoken = true;
  	s.drop_wait = false;
-@@ -1471,7 +1837,8 @@ static void tx_access(uint32_t now)
+@@ -1471,7 +1835,8 @@ static void tx_access(uint32_t now)
  			tx_deny(DMR_TX_ERR_BUSY);
  		return;
  	}
@@ -20764,7 +20776,7 @@ index b59474f..4fb310d 100644
  		tx_wakeup(now);
  	} else if (s.cfg.permit_hold_ms != 0 && !s.permit_done) {
  		s.tx = TX_PERMIT;	// admitted: the talk permit sounds now, while we still receive
-@@ -1594,7 +1961,7 @@ static void tx_finished(uint32_t now)
+@@ -1594,7 +1959,7 @@ static void tx_finished(uint32_t now)
  	s.tx = TX_NONE;
  	s.tx_end_ms = now;
  	s.tx_end_seen = true;
@@ -20773,7 +20785,7 @@ index b59474f..4fb310d 100644
  	s.last_call_end_ms = now;
  	s.call_end_seen = true;
  	s.dirty = true;
-@@ -1639,8 +2006,13 @@ static void tx_poll(uint32_t now)
+@@ -1639,8 +2004,13 @@ static void tx_poll(uint32_t now)
  		break;
  	case TX_PERMIT: {
  		uint32_t held = now - s.permit_ms;
@@ -20788,7 +20800,7 @@ index b59474f..4fb310d 100644
  			// A call began in the hold: access again, as if it had been there at PTT (through a repeater the key-up
  			// is impolite, so it would go over the call). A new permit plays once the channel is free. The hold can
  			// outlast DMR_CALL_REPEATER_HOLD_MS: a repeater that dropped in it is woken again, not keyed blind
-@@ -1648,7 +2020,7 @@ static void tx_poll(uint32_t now)
+@@ -1648,7 +2018,7 @@ static void tx_poll(uint32_t now)
  			s.permit_done = false;
  			s.dirty = true;
  			tx_access(now);
@@ -20797,7 +20809,7 @@ index b59474f..4fb310d 100644
  		    (held >= s.cfg.permit_hold_ms && !(s.cfg.permit_busy != NULL && s.cfg.permit_busy())))
  			tx_start_voice(now);
  		break;
-@@ -1670,14 +2042,15 @@ static void tx_poll(uint32_t now)
+@@ -1670,14 +2040,15 @@ static void tx_poll(uint32_t now)
  		// modem's own timeout (1.5 s, longer than a short key-up). Later than under the over: after our wake-up the
  		// HR_C5000 at times hears nothing of a repeater that is up until the modem searches again (every 240 ms), and
  		// woken again at 240 ms, the repeater that had answered got a second wake-up and our voice came 0.7 s late
@@ -20815,7 +20827,7 @@ index b59474f..4fb310d 100644
  		    elapsed(now, s.tx_heard_ms, true, DMR_CALL_TX_DROP_MS)) {
  			stats.tx_rpt_drops++;
  			s.tx_end_ms = now;	// what the repeater sends from our ID next is this over's echo (rx_accept)
-@@ -1735,8 +2108,28 @@ static void tx_poll(uint32_t now)
+@@ -1735,8 +2106,28 @@ static void tx_poll(uint32_t now)
  // PTT must be released before the next. Twice, because a voice burst F's null fragment passes the 7-bit CRC once in
  // 128; the site repeats it every 360 ms. A request is always accepted. Power commands are only counted: the radio
  // keeps the power it was set to
@@ -20846,7 +20858,7 @@ index b59474f..4fb310d 100644
  	int c = dmrFecRcInfoDecode((uint16_t)(arg & 0x7FFu));
  
  	if (c < 0) {
-@@ -1793,7 +2186,7 @@ static void handle_event(const evq_item_t *it, uint32_t now)
+@@ -1793,7 +2184,7 @@ static void handle_event(const evq_item_t *it, uint32_t now)
  		}
  		break;
  	case DMR_EV_RC:
@@ -20855,7 +20867,7 @@ index b59474f..4fb310d 100644
  		break;
  	case DMR_EV_TX_REJECTED:
  		if (tx_rewake(now))
-@@ -1881,6 +2274,9 @@ static void modem_config(dmr_config_t *mc)
+@@ -1881,6 +2272,9 @@ static void modem_config(dmr_config_t *mc)
  	mc->cc = (int8_t)s.cfg.cc;
  	mc->access = s.cfg.access;
  	mc->repeater = s.cfg.rmo;
@@ -20865,7 +20877,7 @@ index b59474f..4fb310d 100644
  }
  
  static int8_t modem_cc_filter(void)
-@@ -1898,7 +2294,7 @@ static void modem_apply(void)
+@@ -1898,7 +2292,7 @@ static void modem_apply(void)
  	// A slot change on the same channel (a trunked call on the control channel's carrier, the other slot of a
  	// repeater) keeps the modem's sync: a restart would search again and miss the call's start
  	if (!s.mc_ok || mc.own_id != s.mc.own_id || mc.cc != s.mc.cc || mc.access != s.mc.access ||
@@ -20874,7 +20886,7 @@ index b59474f..4fb310d 100644
  		s.modem->configure(&mc);
  		s.mc = mc;
  		s.mc_ok = true;
-@@ -1907,19 +2303,32 @@ static void modem_apply(void)
+@@ -1907,19 +2301,32 @@ static void modem_apply(void)
  	s.modem->rx_lock_slot(lock_slot());
  }
  
@@ -20910,7 +20922,7 @@ index b59474f..4fb310d 100644
  		if (s.data_active && s.modem)
  			data_end(DMR_TX_ERR_REJECTED);
  		if (transmitting() && s.modem)
-@@ -1929,8 +2338,18 @@ void dmr_call_configure(const dmr_call_config_t *cfg)
+@@ -1929,8 +2336,18 @@ void dmr_call_configure(const dmr_call_config_t *cfg)
  		if (s.tx != TX_NONE)
  			s.tx = s.ptt ? TX_DENIED : TX_NONE;
  		rx_end(s.now);
@@ -20929,7 +20941,7 @@ index b59474f..4fb310d 100644
  	s.cfg = *cfg;
  	if (s.cfg.ts != 2)
  		s.cfg.ts = 1;
-@@ -1966,6 +2385,10 @@ bool dmr_call_start(void)
+@@ -1966,6 +2383,10 @@ bool dmr_call_start(void)
  	if (!s.modem->start(&mc, on_event, NULL))
  		return false;
  	s.running = true;
@@ -20940,7 +20952,7 @@ index b59474f..4fb310d 100644
  	s.mc = mc;
  	s.mc_ok = true;
  	s.modem->set_cc_filter(modem_cc_filter());
-@@ -1986,6 +2409,10 @@ void dmr_call_stop(void)
+@@ -1986,6 +2407,10 @@ void dmr_call_stop(void)
  		source_end();
  	s.tx = TX_NONE;
  	rx_end(s.now);
@@ -20951,7 +20963,7 @@ index b59474f..4fb310d 100644
  	s.modem->stop();
  	s.running = false;
  	evq_reset();
-@@ -2007,6 +2434,16 @@ void dmr_call_set_tx_gps(const dmr_gps_t *gps)
+@@ -2007,6 +2432,16 @@ void dmr_call_set_tx_gps(const dmr_gps_t *gps)
  void dmr_call_reply_cancel(void)
  {
  	s.reply_set = false;
@@ -20968,7 +20980,7 @@ index b59474f..4fb310d 100644
  	s.dirty = true;
  }
  
-@@ -2145,6 +2582,13 @@ const dmr_call_view_t *dmr_call_view(void)
+@@ -2145,6 +2580,13 @@ const dmr_call_view_t *dmr_call_view(void)
  	return &s.view;
  }
  
@@ -20982,7 +20994,7 @@ index b59474f..4fb310d 100644
  bool dmr_call_channel_clear(uint32_t now_ms)
  {
  	if (transmitting() || s.rx != RXC_NONE)
-@@ -2204,7 +2648,7 @@ bool dmr_call_data_tx(const dmr_data_source_t *src)
+@@ -2204,7 +2646,7 @@ bool dmr_call_data_tx(const dmr_data_source_t *src)
  	s.wake_tries = 0;
  	s.dirty = true;
  	TR_TX(src->tag, false, src->count, 0);
