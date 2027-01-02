@@ -34,3 +34,7 @@ jobs:
             lo=$(awk '/__ramfunc_start$/{print $1}' /tmp/$f.nm); hi=$(awk '/__ramfunc_end$/{print $1}' /tmp/$f.nm)
             awk -v lo=$lo -v hi=$hi 'NF==4 && $1>=lo && $1<hi && tolower($3)=="t"{print $4, $2}' /tmp/$f.nm | sort
           done
+          echo "=== WHERE"
+          for f in off on; do echo "--- $f"; grep -E "__ramfunc_(start|end)|bpll_program|hrc_clock_restore_loader|hrc_host_uart_drain|hrc_host_uart_loader_div|soc_clock|hrc_restart|hrc_clock_init|set_div|spin|hrc_rf_safe|watchdog_stretch|enter_stub|dmr_tx_abort" /tmp/$f.nm; done
+          echo "=== DIS"
+          for s in hrc_restart hrc_clock_init enter_stub.lto_priv.0; do csky-elf-objdump -d build/dm32/rfoundry_dm32.elf | awk -v n="<$s>:" '$2==n{p=1} p&&NF==0{exit} p' | grep -E ">:|bsr|jsr|jmpi|lrw"; done
