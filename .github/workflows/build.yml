@@ -151,7 +151,7 @@ jobs:
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "$TAG already exists: use a new number"; exit 1; fi
           (cd dist && sha256sum -c SHA256SUMS)
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Capsule+ v$VERSION" \
-            --notes "Capsule+ v$VERSION for the Baofeng DM-32UV, with pre-release images for the TYT MD-380 (UHF) and MD-UV380 / MD-UV390 (5 W). No changes for these radios since v1.5.1: the new number keeps all the digital radios on one version while the DM-36 gets the v1.5.0 fixes. Install with the Capsule+ Flasher. Images: capsule-plus-dm32 (English), capsule-plus-dm32-es (Spanish), capsule-plus-md380 and capsule-plus-mduv380 (English). None holds the AMBE codec: the radio keeps its own, or the flasher takes it from the stock firmware file."
+            --notes "Capsule+ v$VERSION for the Baofeng DM-32UV, with pre-release images for the TYT MD-380 (UHF) and MD-UV380 / MD-UV390 (5 W). Fixed in this version: DMR transmit on direct (non-repeater) frequencies, such as in VFO, could stop at once with \"Modem refused to send\". The radio\"s own busy-channel check still applies. This fix has not yet been confirmed on a radio. Install with the Capsule+ Flasher. Images: capsule-plus-dm32 (English), capsule-plus-dm32-es (Spanish), capsule-plus-md380 and capsule-plus-mduv380 (English). None holds the AMBE codec: the radio keeps its own, or the flasher takes it from the stock firmware file."
 
   # The DM-1701's experimental image (not tested on a radio), released apart from the other radios'
   dm1701-release:
@@ -173,4 +173,4 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           gh release create "DM1701_v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
             --title "Capsule+ DM-1701 experimental v$VERSION" \
-            --notes "Experimental Capsule+ for the Baofeng DM-1701 / Retevis RT84. No changes for this radio since v1.5.1: the new number keeps all the digital radios on one version. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."
+            --notes "Experimental Capsule+ for the Baofeng DM-1701 / Retevis RT84. Fixed in this version: DMR transmit on direct (non-repeater) frequencies, such as in VFO, could stop at once with \"Modem refused to send\". The radio\"s own busy-channel check still applies. This fix has not yet been confirmed on a radio. Not tested on a radio: install at your own risk, and please open an issue with what works and what doesn't. Holds no AMBE codec."
