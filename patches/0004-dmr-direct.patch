@@ -1,0 +1,17 @@
+--- a/core/dmr/call/dmr_call.c	2027-01-01 20:57:58.860964674 -0600
++++ b/core/dmr/call/dmr_call.c	2027-01-01 20:57:58.877158116 -0600
+@@ -1678,11 +1678,9 @@
+ 		timing = DMR_TIMING_ALIGNED;
+ 	else	// DMO: answer in step with a station just heard, else on our own timing
+ 		timing = dmo_timing(now, DMR_CALL_ALIGN_MS);
+-	// Our own check is done; through a repeater the modem must not refuse because of the hang time (gotcha 1.8). An
+-	// SFR's hang (idle bursts on its outbound slot) is the same
+-	dmr_access_t access = s.cfg.rmo || sfr_user() ? DMR_ACCESS_IMPOLITE : s.cfg.access;
+-
+-	if (!s.modem->tx_begin(timing, (int8_t)s.cfg.ts, access)) {
++	// Our own check is done (voice_channel_busy): the modem must not refuse on its own. Through a repeater that is its
++	// hang time (gotcha 1.8); in direct mode the HR-C7000 answered PTT with "Modem refused to send" on a clear channel
++	if (!s.modem->tx_begin(timing, (int8_t)s.cfg.ts, DMR_ACCESS_IMPOLITE)) {
+ 		tx_deny(DMR_TX_ERR_REJECTED);
+ 		return;
+ 	}
